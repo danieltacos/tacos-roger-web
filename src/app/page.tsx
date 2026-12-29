@@ -11,7 +11,7 @@ export default function Inicio() {
 
   useEffect(() => {
     if (cargando) return;
-    router.replace(sesion ? "/ventas/" : "/login/");
+    router.replace(sesion ? "/inicio/" : "/login/");
   }, [cargando, sesion, router]);
 
   return <Cargando />;

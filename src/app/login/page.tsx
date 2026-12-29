@@ -15,7 +15,7 @@ export default function Login() {
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    if (!cargando && sesion) router.replace("/ventas/");
+    if (!cargando && sesion) router.replace("/inicio/");
   }, [cargando, sesion, router]);
 
   async function entrar(e: FormEvent) {
@@ -30,7 +30,7 @@ export default function Login() {
       );
       return;
     }
-    router.replace("/ventas/");
+    router.replace("/inicio/");
   }
 
   return (

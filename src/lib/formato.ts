@@ -12,6 +12,12 @@ export function hoy(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date());
 }
 
+/** Saludo según la hora en Guadalajara. */
+export function saludo(): string {
+  const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: ZONA, hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+}
+
 /** Suma (o resta) días a una fecha "YYYY-MM-DD". */
 export function sumarDias(fecha: string, dias: number): string {
   const [a, m, d] = fecha.split("-").map(Number);

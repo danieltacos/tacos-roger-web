@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   ChefHat,
+  House,
   LogOut,
   Menu,
   Package,
@@ -29,6 +30,7 @@ interface Destino {
 }
 
 const DESTINOS: Destino[] = [
+  { href: "/inicio/", etiqueta: "Inicio", icono: House, principal: true },
   { href: "/ventas/", etiqueta: "Ventas", icono: ShoppingCart, principal: true },
   { href: "/historial/", etiqueta: "Historial", icono: ReceiptText, principal: true },
   { href: "/reportes/", etiqueta: "Reportes", icono: BarChart3, soloAdmin: true, principal: true },

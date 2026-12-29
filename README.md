@@ -24,6 +24,7 @@ base de datos de Supabase** (no se pierde nada de lo que ya hay).
 
 ## Pantallas
 
+- **Inicio** (todos): accesos rápidos, stock bajo y últimas ventas de hoy. Admin además ve lo vendido hoy, ticket promedio, ganancia y lo más vendido.
 - **Ventas** (todos): catálogo con fotos, filtro por categoría y búsqueda, carrito que sobrevive a una recarga, precio especial por venta, empleado y método de pago.
 - **Historial** (todos): ventas de hoy y ticket imprimible de cada una. Admin además ve todas las fechas, el total del día y las canceladas, y puede cancelar.
 - **Insumos** (todos): stock con alertas, registrar compra (y actualizar el costo), historial de movimientos. Admin además agrega/edita/desactiva.
@@ -39,11 +40,14 @@ base de datos de Supabase** (no se pierde nada de lo que ya hay).
 supabase/
   01_mejoras.sql      ← funciones y columnas nuevas (no rompe la app vieja)
   02_seguridad.sql    ← login obligatorio y permisos por rol
+  03_unificar_apps.sql   ← cobro con cambio, servicio y nota (correr ANTES de publicar la web que lo usa)
+  04_permisos_cajero.sql ← el cajero solo lee las ventas de hoy no canceladas
+  03_revertir.sql  04_revertir.sql  ← para deshacer cada una
 src/
   app/
     login/            ← inicio de sesión
     (app)/            ← todo lo que requiere sesión (menú lateral / barra inferior)
-      ventas/  historial/  historial/ticket/  reportes/  reportes/dia/  insumos/  recetas/
+      inicio/  ventas/  historial/  historial/ticket/  reportes/  reportes/dia/  insumos/  recetas/
       productos/  categorias/  empleados/  usuarios/
   components/         ← botones, campos, modales, avisos
   lib/                ← cliente de Supabase, sesión, tipos, formatos de fecha y dinero
@@ -76,7 +80,7 @@ npm run demo                 # muestra la dirección para abrirla en el celular
 ```
 
 Usa datos inventados que viven en memoria y nunca se conecta a Supabase, así que no necesita
-`.env.local`. Sirve para probar Ventas, Historial y tickets desde un celular en la misma red Wi-Fi.
+`.env.local`. Sirve para probar Inicio, Ventas, Historial, Reportes y tickets desde un celular en la misma red Wi-Fi.
 Entra con cualquier correo y contraseña (`cajero@demo.mx` entra como cajero). Para probar una falla de
 conexión al cobrar, escribe `sin internet` en la nota del pedido. El demo solo existe en desarrollo: `npm run build` lo elimina.
 

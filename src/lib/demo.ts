@@ -1,4 +1,4 @@
-import { diaDe } from "./formato";
+import { diaDe, hoy } from "./formato";
 
 /**
  * Modo demo (npm run demo): datos inventados que viven en memoria.
@@ -137,6 +137,54 @@ interface CuerpoCobro {
   p_efectivo_recibido: number | null;
 }
 
+/** ¿La petición la hace el administrador? (según el token que dio iniciarSesion) */
+function esAdmin(init?: RequestInit): boolean {
+  const token = new Headers(init?.headers).get("Authorization")?.split(".")[1];
+  return !!token && JSON.parse(atob(token)).sub === perfiles[0].id;
+}
+
+/** Ventas que se pueden leer, igual que en supabase/04_permisos_cajero.sql */
+const ventasLegibles = (admin: boolean) =>
+  admin ? ventas : ventas.filter((v) => !v.cancelada && diaDe(v.fecha) === hoy());
+
+function enRango(filas: VentaDemo[], desde: string, hasta: string) {
+  return filas.filter((v) => !v.cancelada && diaDe(v.fecha) >= desde && diaDe(v.fecha) <= hasta);
+}
+
+function reporteVentasPorDia(filas: VentaDemo[]) {
+  const costoDe = (producto: number) =>
+    recetas
+      .filter((r) => r.producto_id === producto)
+      .reduce((s, r) => s + r.cantidad_usada * insumos.find((i) => i.id === r.insumo_id)!.costo_unitario, 0);
+  const dias = [...new Set(filas.map((v) => diaDe(v.fecha)))].sort().reverse();
+  return json(
+    dias.map((dia) => {
+      const delDia = filas.filter((v) => diaDe(v.fecha) === dia);
+      const total = delDia.reduce((s, v) => s + v.total, 0);
+      const costo = delDia.flatMap((v) => v.detalle_venta).reduce((s, d) => s + d.cantidad * costoDe(d.producto_id), 0);
+      return { dia, total, num_ventas: delDia.length, costo, ganancia: total - costo };
+    }),
+  );
+}
+
+function reporteProductos(filas: VentaDemo[]) {
+  const detalle = filas.flatMap((v) => v.detalle_venta);
+  return json(
+    productos
+      .map((p) => {
+        const suyos = detalle.filter((d) => d.producto_id === p.id);
+        return {
+          producto_id: p.id,
+          nombre: p.nombre,
+          cantidad: suyos.reduce((s, d) => s + d.cantidad, 0),
+          importe: suyos.reduce((s, d) => s + d.subtotal, 0),
+        };
+      })
+      .filter((p) => p.cantidad > 0)
+      .sort((a, b) => b.cantidad - a.cantidad),
+  );
+}
+
 function moverStock(items: { producto_id: number; cantidad: number }[], signo: 1 | -1) {
   for (const i of items)
     for (const r of recetas.filter((x) => x.producto_id === i.producto_id)) {
@@ -201,15 +249,20 @@ export async function fetchDemo(entrada: RequestInfo | URL, init?: RequestInit):
   const metodo = init?.method ?? "GET";
   const cuerpo = typeof init?.body === "string" ? JSON.parse(init.body) : {};
   const ruta = url.pathname;
+  const legibles = ventasLegibles(esAdmin(init));
 
   if (ruta === "/auth/v1/token") return iniciarSesion(cuerpo.email ?? "");
   if (ruta === "/auth/v1/logout") return new Response(null, { status: 204 });
   if (ruta === "/rest/v1/rpc/cobrar_venta") return cobrarVenta(cuerpo);
-  if (ruta === "/rest/v1/rpc/cancelar_venta") return cancelarVenta(cuerpo.p_venta_id);
+  if (ruta === "/rest/v1/rpc/cancelar_venta") 
+    return esAdmin(init) ? cancelarVenta(cuerpo.p_venta_id) : rechazar("Solo un administrador puede cancelar ventas");
   if (ruta === "/rest/v1/rpc/ventas_del_dia")
-    return filtrarVentas(ventas.filter((v) => diaDe(v.fecha) === cuerpo.p_dia), url.searchParams);
-  if (ruta === "/rest/v1/venta" && metodo === "GET") return filtrarVentas(ventas, url.searchParams);
-  if (ruta.startsWith("/rest/v1/rpc/reporte_")) return json([]);
+    return filtrarVentas(legibles.filter((v) => diaDe(v.fecha) === cuerpo.p_dia), url.searchParams);
+  if (ruta === "/rest/v1/venta" && metodo === "GET") return filtrarVentas(legibles, url.searchParams);
+  if (ruta === "/rest/v1/rpc/reporte_ventas_por_dia")
+    return reporteVentasPorDia(enRango(legibles, cuerpo.p_desde, cuerpo.p_hasta));
+  if (ruta === "/rest/v1/rpc/reporte_productos")
+    return reporteProductos(enRango(legibles, cuerpo.p_desde, cuerpo.p_hasta));
 
   if (metodo === "GET") {
     const tablas: Record<string, object[]> = {

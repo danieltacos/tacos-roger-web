@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import Link from "next/link";
 import { Minus, Pencil, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { mensajeError, supabase } from "@/lib/supabase";
 import { dinero, numero } from "@/lib/formato";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/cobro";
 import {
   METODOS_PAGO,
+  etiquetaPago,
   type Categoria,
   type Empleado,
   type ItemCarrito,
@@ -291,6 +293,9 @@ export default function Ventas() {
                 {ultimaVenta.cambio !== null && (
                   <div className="cifras font-display text-xl font-bold">Cambio {dinero(ultimaVenta.cambio)}</div>
                 )}
+                <Link href={`/historial/ticket/?id=${ultimaVenta.id}`} className="mt-1 inline-block font-semibold underline">
+                  Ver ticket
+                </Link>
               </div>
             )}
             Toca un producto para agregarlo.
@@ -562,7 +567,7 @@ export default function Ventas() {
         {pendiente && <div className="mb-3">{avisoPendiente}</div>}
         <dl className="space-y-2 text-sm">
           <Renglon titulo="Servicio">{servicio === "mesa" ? `Mesa ${Number(mesa)}` : "Para llevar"}</Renglon>
-          <Renglon titulo="Pago">{METODOS_PAGO.find((m) => m.valor === metodoPago)?.etiqueta}</Renglon>
+          <Renglon titulo="Pago">{etiquetaPago(metodoPago)}</Renglon>
           {nota.trim() && <Renglon titulo="Nota">{nota.trim()}</Renglon>}
           <Renglon titulo={`Total · ${piezas} ${piezas === 1 ? "pieza" : "piezas"}`}>{dinero(total)}</Renglon>
           {cambio !== null && (

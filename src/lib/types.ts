@@ -53,6 +53,8 @@ export const METODOS_PAGO: { valor: MetodoPago; etiqueta: string }[] = [
   { valor: "transferencia", etiqueta: "Transferencia" },
 ];
 
+export const etiquetaPago = (v: string) => METODOS_PAGO.find((m) => m.valor === v)?.etiqueta ?? v;
+
 export type Servicio = "mesa" | "llevar";
 
 export interface ItemCarrito {
@@ -100,6 +102,29 @@ export interface VentaConDetalle {
     producto: { nombre: string } | null;
   }[];
 }
+
+/** Fila del historial. servicio y mesa vienen vacíos en ventas anteriores a la migración 03. */
+export interface VentaHistorial {
+  id: number;
+  fecha: string;
+  total: number;
+  metodo_pago: MetodoPago;
+  cancelada: boolean;
+  servicio: Servicio | null;
+  mesa: number | null;
+  empleado: { nombre: string } | null;
+  detalle_venta: { cantidad: number }[];
+}
+
+export interface VentaTicket extends Omit<VentaHistorial, "detalle_venta"> {
+  cancelada_en: string | null;
+  nota: string | null;
+  efectivo_recibido: number | null;
+  detalle_venta: { id: number; cantidad: number; subtotal: number; producto: { nombre: string } | null }[];
+}
+
+export const etiquetaServicio = (v: { servicio: Servicio | null; mesa: number | null }) =>
+  v.servicio === "mesa" ? `Mesa ${v.mesa}` : "Para llevar";
 
 export interface Movimiento {
   id: number;

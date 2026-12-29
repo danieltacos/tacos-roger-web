@@ -6,9 +6,10 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { mensajeError, supabase } from "@/lib/supabase";
 import { dinero, fechaLarga, hora, hoy } from "@/lib/formato";
-import { METODOS_PAGO, type VentaConDetalle } from "@/lib/types";
+import { METODOS_PAGO, etiquetaPago, type VentaConDetalle } from "@/lib/types";
 import { SoloAdmin } from "@/components/SoloAdmin";
-import { Boton, Cargando, Encabezado, Etiqueta, Tarjeta, Vacio, useAvisos } from "@/components/ui";
+import { BotonCancelarVenta } from "@/components/BotonCancelarVenta";
+import { Cargando, Encabezado, Etiqueta, Tarjeta, Vacio, useAvisos } from "@/components/ui";
 
 export default function DetalleDia() {
   return (
@@ -20,16 +21,13 @@ export default function DetalleDia() {
   );
 }
 
-const etiquetaPago = (v: string) => METODOS_PAGO.find((m) => m.valor === v)?.etiqueta ?? v;
-
 function Contenido() {
   const params = useSearchParams();
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(params.get("fecha") ?? "") ? params.get("fecha")! : hoy();
-  const { avisar, confirmar } = useAvisos();
+  const { avisar } = useAvisos();
   const [cargando, setCargando] = useState(true);
   const [ventas, setVentas] = useState<VentaConDetalle[]>([]);
   const [abierta, setAbierta] = useState<number | null>(null);
-  const [cancelando, setCancelando] = useState<number | null>(null);
 
   const cargar = useCallback(async () => {
     const { data, error } = await supabase
@@ -46,22 +44,6 @@ function Contenido() {
     setCargando(true);
     cargar();
   }, [cargar]);
-
-  async function cancelar(v: VentaConDetalle) {
-    const ok = await confirmar({
-      titulo: `¿Cancelar la venta #${v.id}?`,
-      mensaje: `Se devolverá al inventario lo que se descontó y dejará de contar en los reportes (${dinero(v.total)}). La venta queda en el historial marcada como cancelada.`,
-      textoConfirmar: "Sí, cancelar venta",
-      peligro: true,
-    });
-    if (!ok) return;
-    setCancelando(v.id);
-    const { error } = await supabase.rpc("cancelar_venta", { p_venta_id: v.id });
-    setCancelando(null);
-    if (error) return avisar(mensajeError(error), "error");
-    avisar(`Venta #${v.id} cancelada e inventario devuelto`);
-    cargar();
-  }
 
   const validas = ventas.filter((v) => !v.cancelada);
   const total = validas.reduce((s, v) => s + Number(v.total), 0);
@@ -139,17 +121,12 @@ function Contenido() {
                             </li>
                           ))}
                         </ul>
-                        {!v.cancelada && (
-                          <Boton
-                            variante="peligro"
-                            tamano="chico"
-                            className="mt-3"
-                            disabled={cancelando === v.id}
-                            onClick={() => cancelar(v)}
-                          >
-                            {cancelando === v.id ? "Cancelando…" : "Cancelar venta"}
-                          </Boton>
-                        )}
+                        <div className="mt-3 flex items-center gap-4">
+                          <Link href={`/historial/ticket/?id=${v.id}`} className="text-sm font-semibold text-salsa hover:underline">
+                            Ver ticket
+                          </Link>
+                          {!v.cancelada && <BotonCancelarVenta id={v.id} total={Number(v.total)} onCancelada={cargar} />}
+                        </div>
                       </div>
                     )}
                   </div>

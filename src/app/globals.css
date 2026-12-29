@@ -26,6 +26,14 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Al imprimir (tickets): fondo blanco, sin gastar tinta */
+@media print {
+  html,
+  body {
+    background: white;
+  }
+}
+
 /* Números alineados en tablas y totales */
 .cifras {
   font-variant-numeric: tabular-nums;

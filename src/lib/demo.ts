@@ -1,3 +1,5 @@
+import { diaDe } from "./formato";
+
 /**
  * Modo demo (npm run demo): datos inventados que viven en memoria.
  * `fetchDemo` reemplaza al fetch de Supabase y NUNCA usa la red, así que es
@@ -37,8 +39,72 @@ const perfiles = [
   { id: "00000000-0000-4000-8000-000000000002", email: "cajero@demo.mx", nombre: "Cajero de prueba", rol: "cajero" },
 ];
 
-let ultimaVenta = 0;
-const cobradas = new Map<string, { venta_id: number; total: number; efectivo_recibido: number | null }>();
+interface VentaDemo {
+  id: number;
+  fecha: string;
+  total: number;
+  metodo_pago: string;
+  cancelada: boolean;
+  cancelada_en: string | null;
+  servicio: string | null;
+  mesa: number | null;
+  nota: string | null;
+  efectivo_recibido: number | null;
+  pedido_id: string | null;
+  empleado: { nombre: string };
+  detalle_venta: { id: number; cantidad: number; subtotal: number; producto: { nombre: string }; producto_id: number }[];
+}
+
+const ventas: VentaDemo[] = [];
+
+function agregarVenta(items: CuerpoCobro["p_items"], datos: Partial<VentaDemo>): VentaDemo {
+  const venta: VentaDemo = {
+    id: ventas.length + 1,
+    fecha: new Date().toISOString(),
+    total: items.reduce((s, i) => s + i.cantidad * i.precio, 0),
+    metodo_pago: "efectivo",
+    cancelada: false,
+    cancelada_en: null,
+    servicio: null,
+    mesa: null,
+    nota: null,
+    efectivo_recibido: null,
+    pedido_id: null,
+    empleado: { nombre: empleados[0].nombre },
+    detalle_venta: items.map((i, n) => ({
+      id: n + 1,
+      cantidad: i.cantidad,
+      subtotal: i.cantidad * i.precio,
+      producto_id: i.producto_id,
+      producto: { nombre: productos.find((p) => p.id === i.producto_id)?.nombre ?? "" },
+    })),
+    ...datos,
+  };
+  ventas.push(venta);
+  return venta;
+}
+
+// 60 ventas de días anteriores (sin servicio, como las de antes de la migración 03) y 3 de hoy
+const haceMinutos = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+for (let n = 60; n > 0; n--)
+  agregarVenta([{ producto_id: (n % 4) + 1, cantidad: (n % 3) + 1, precio: productos[n % 4].precio }], {
+    fecha: haceMinutos(60 * 24 + n * 200),
+    metodo_pago: ["efectivo", "tarjeta", "transferencia"][n % 3],
+  });
+agregarVenta([{ producto_id: 1, cantidad: 4, precio: 17 }, { producto_id: 4, cantidad: 2, precio: 25 }], {
+  fecha: haceMinutos(3),
+  servicio: "mesa",
+  mesa: 2,
+  nota: "Uno sin cebolla",
+  efectivo_recibido: 200,
+});
+agregarVenta([{ producto_id: 3, cantidad: 1, precio: 25 }], {
+  fecha: haceMinutos(2),
+  servicio: "llevar",
+  cancelada: true,
+  cancelada_en: haceMinutos(1),
+});
+agregarVenta([{ producto_id: 2, cantidad: 3, precio: 17 }], { fecha: haceMinutos(1), servicio: "llevar", metodo_pago: "tarjeta" });
 
 const json = (datos: unknown, status = 200) =>
   new Response(JSON.stringify(datos), { status, headers: { "Content-Type": "application/json" } });
@@ -61,6 +127,7 @@ function iniciarSesion(email: string) {
 }
 
 interface CuerpoCobro {
+  p_empleado_id: number;
   p_metodo_pago: string;
   p_items: { producto_id: number; cantidad: number; precio: number }[];
   p_servicio: string;
@@ -70,11 +137,43 @@ interface CuerpoCobro {
   p_efectivo_recibido: number | null;
 }
 
+function moverStock(items: { producto_id: number; cantidad: number }[], signo: 1 | -1) {
+  for (const i of items)
+    for (const r of recetas.filter((x) => x.producto_id === i.producto_id)) {
+      const insumo = insumos.find((x) => x.id === r.insumo_id)!;
+      insumo.stock_actual = Math.round((insumo.stock_actual + signo * r.cantidad_usada * i.cantidad) * 100) / 100;
+    }
+}
+
+function cancelarVenta(id: number) {
+  const venta = ventas.find((v) => v.id === id);
+  if (!venta || venta.cancelada) return rechazar("La venta no existe o ya estaba cancelada");
+  venta.cancelada = true;
+  venta.cancelada_en = new Date().toISOString();
+  moverStock(venta.detalle_venta, 1);
+  return json(null);
+}
+
+/** Filtros de la URL que usan el historial y el ticket (id, cancelada, orden y límite) */
+function filtrarVentas(filas: VentaDemo[], filtros: URLSearchParams) {
+  const id = filtros.get("id");
+  const lista = filas.filter(
+    (v) =>
+      (!id?.startsWith("eq.") || v.id === Number(id.slice(3))) &&
+      (!id?.startsWith("lt.") || v.id < Number(id.slice(3))) &&
+      (filtros.get("cancelada") !== "eq.false" || !v.cancelada),
+  );
+  if (filtros.get("order") === "id.desc") lista.reverse();
+  return json(lista.slice(0, Number(filtros.get("limit") ?? 1000)));
+}
+
 /** Mismas reglas principales que cobrar_venta en supabase/03_unificar_apps.sql */
 function cobrarVenta(c: CuerpoCobro) {
   const total = c.p_items.reduce((s, i) => s + i.cantidad * i.precio, 0);
-  const yaCobrada = cobradas.get(c.p_pedido_id);
-  if (yaCobrada) return json({ ...yaCobrada, repetida: true });
+  const respuesta = (v: VentaDemo, repetida: boolean) =>
+    json({ venta_id: v.id, total: v.total, efectivo_recibido: v.efectivo_recibido, repetida });
+  const yaCobrada = ventas.find((v) => v.pedido_id === c.p_pedido_id);
+  if (yaCobrada) return respuesta(yaCobrada, true);
   if (c.p_items.length === 0) return rechazar("El carrito está vacío");
   if (c.p_servicio === "mesa" && !((c.p_mesa ?? 0) > 0)) return rechazar("Escribe el número de mesa");
   if (c.p_efectivo_recibido !== null && c.p_metodo_pago !== "efectivo")
@@ -82,16 +181,19 @@ function cobrarVenta(c: CuerpoCobro) {
   if (c.p_efectivo_recibido !== null && c.p_efectivo_recibido < total)
     return rechazar("El efectivo recibido no alcanza para cubrir el total");
 
-  for (const i of c.p_items)
-    for (const r of recetas.filter((x) => x.producto_id === i.producto_id)) {
-      const insumo = insumos.find((x) => x.id === r.insumo_id)!;
-      insumo.stock_actual = Math.round((insumo.stock_actual - r.cantidad_usada * i.cantidad) * 100) / 100;
-    }
-  const venta = { venta_id: ++ultimaVenta, total, efectivo_recibido: c.p_efectivo_recibido };
-  cobradas.set(c.p_pedido_id, venta);
+  moverStock(c.p_items, -1);
+  const venta = agregarVenta(c.p_items, {
+    metodo_pago: c.p_metodo_pago,
+    servicio: c.p_servicio,
+    mesa: c.p_mesa,
+    nota: c.p_nota,
+    efectivo_recibido: c.p_efectivo_recibido,
+    pedido_id: c.p_pedido_id,
+    empleado: { nombre: empleados.find((e) => e.id === c.p_empleado_id)?.nombre ?? "" },
+  });
   // Para probar una falla de conexión: la venta se registra, pero la respuesta nunca llega
   if (c.p_nota?.toLowerCase().includes("sin internet")) throw new TypeError("Failed to fetch");
-  return json({ ...venta, repetida: false });
+  return respuesta(venta, false);
 }
 
 export async function fetchDemo(entrada: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -103,7 +205,11 @@ export async function fetchDemo(entrada: RequestInfo | URL, init?: RequestInit):
   if (ruta === "/auth/v1/token") return iniciarSesion(cuerpo.email ?? "");
   if (ruta === "/auth/v1/logout") return new Response(null, { status: 204 });
   if (ruta === "/rest/v1/rpc/cobrar_venta") return cobrarVenta(cuerpo);
-  if (ruta.startsWith("/rest/v1/rpc/reporte_") || ruta === "/rest/v1/rpc/ventas_del_dia") return json([]);
+  if (ruta === "/rest/v1/rpc/cancelar_venta") return cancelarVenta(cuerpo.p_venta_id);
+  if (ruta === "/rest/v1/rpc/ventas_del_dia")
+    return filtrarVentas(ventas.filter((v) => diaDe(v.fecha) === cuerpo.p_dia), url.searchParams);
+  if (ruta === "/rest/v1/venta" && metodo === "GET") return filtrarVentas(ventas, url.searchParams);
+  if (ruta.startsWith("/rest/v1/rpc/reporte_")) return json([]);
 
   if (metodo === "GET") {
     const tablas: Record<string, object[]> = {

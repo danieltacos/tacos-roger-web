@@ -25,6 +25,7 @@ base de datos de Supabase** (no se pierde nada de lo que ya hay).
 ## Pantallas
 
 - **Ventas** (todos): catálogo con fotos, filtro por categoría y búsqueda, carrito que sobrevive a una recarga, precio especial por venta, empleado y método de pago.
+- **Historial** (todos): ventas de hoy y ticket imprimible de cada una. Admin además ve todas las fechas, el total del día y las canceladas, y puede cancelar.
 - **Insumos** (todos): stock con alertas, registrar compra (y actualizar el costo), historial de movimientos. Admin además agrega/edita/desactiva.
 - **Reportes** (admin): hoy / 7 días / 30 días / mes / fechas a elegir; vendido, ganancia, número de ventas, ticket promedio; gráfica; por día y productos más vendidos.
 - **Detalle del día** (admin): cada venta con su hora, empleado, productos y método de pago; total por método; cancelar venta.
@@ -42,7 +43,7 @@ src/
   app/
     login/            ← inicio de sesión
     (app)/            ← todo lo que requiere sesión (menú lateral / barra inferior)
-      ventas/  reportes/  reportes/dia/  insumos/  recetas/
+      ventas/  historial/  historial/ticket/  reportes/  reportes/dia/  insumos/  recetas/
       productos/  categorias/  empleados/  usuarios/
   components/         ← botones, campos, modales, avisos
   lib/                ← cliente de Supabase, sesión, tipos, formatos de fecha y dinero
@@ -75,8 +76,9 @@ npm run demo                 # muestra la dirección para abrirla en el celular
 ```
 
 Usa datos inventados que viven en memoria y nunca se conecta a Supabase, así que no necesita
-`.env.local`. Sirve para probar la pantalla de Ventas desde un celular en la misma red Wi-Fi.
-Entra con cualquier correo y contraseña. El demo solo existe en desarrollo: `npm run build` lo elimina.
+`.env.local`. Sirve para probar Ventas, Historial y tickets desde un celular en la misma red Wi-Fi.
+Entra con cualquier correo y contraseña (`cajero@demo.mx` entra como cajero). Para probar una falla de
+conexión al cobrar, escribe `sin internet` en la nota del pedido. El demo solo existe en desarrollo: `npm run build` lo elimina.
 
 ### 3. Publicar en Netlify
 

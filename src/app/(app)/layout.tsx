@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   Package,
+  ReceiptText,
   ShoppingCart,
   Tags,
   UserCog,
@@ -29,6 +30,7 @@ interface Destino {
 
 const DESTINOS: Destino[] = [
   { href: "/ventas/", etiqueta: "Ventas", icono: ShoppingCart, principal: true },
+  { href: "/historial/", etiqueta: "Historial", icono: ReceiptText, principal: true },
   { href: "/reportes/", etiqueta: "Reportes", icono: BarChart3, soloAdmin: true, principal: true },
   { href: "/insumos/", etiqueta: "Insumos", icono: Package, principal: true },
   { href: "/recetas/", etiqueta: "Recetas", icono: ChefHat, soloAdmin: true },
@@ -68,9 +70,9 @@ export default function LayoutApp({ children }: { children: ReactNode }) {
   const activo = (href: string) => ruta?.startsWith(href.replace(/\/$/, ""));
 
   return (
-    <div className="min-h-dvh md:flex">
+    <div className="min-h-dvh print:min-h-0 md:flex">
       {/* Menú lateral (pantallas anchas) */}
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-borde bg-papel md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-borde bg-papel md:flex print:hidden">
         <div className="flex items-center gap-2 bg-salsa px-4 py-4 text-white">
           <span className="text-2xl">🌮</span>
           <div className="leading-tight">
@@ -102,15 +104,15 @@ export default function LayoutApp({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Barra superior (celular) */}
-      <header className="sticky top-0 z-30 flex items-center gap-2 bg-salsa px-4 py-3 text-white md:hidden">
+      <header className="sticky top-0 z-30 flex items-center gap-2 bg-salsa px-4 py-3 text-white md:hidden print:hidden">
         <span className="text-xl">🌮</span>
         <span className="font-display text-lg font-bold">Tacos el Roger</span>
       </header>
 
-      <main className="min-w-0 flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8">{children}</main>
+      <main className="min-w-0 flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8 print:p-0">{children}</main>
 
       {/* Barra inferior (celular) */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-borde bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-borde bg-white pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
         {principales.map((d) => (
           <Link
             key={d.href}

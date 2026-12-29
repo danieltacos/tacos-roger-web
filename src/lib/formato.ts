@@ -44,6 +44,11 @@ export function diaSemanaCorto(fecha: string): string {
   return DIAS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()].slice(0, 3);
 }
 
+/** Timestamp de la base → día en Guadalajara, "YYYY-MM-DD" */
+export function diaDe(timestamp: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date(timestamp));
+}
+
 /** Timestamp de la base → "9:41 p.m." en hora de Guadalajara */
 export function hora(timestamp: string): string {
   return new Intl.DateTimeFormat("es-MX", {

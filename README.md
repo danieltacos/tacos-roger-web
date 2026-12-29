@@ -68,6 +68,16 @@ cp .env.example .env.local   # y pon tu URL y tu publishable key
 npm run dev                  # http://localhost:3000
 ```
 
+#### Modo demo (sin ventas reales)
+
+```bash
+npm run demo                 # muestra la dirección para abrirla en el celular
+```
+
+Usa datos inventados que viven en memoria y nunca se conecta a Supabase, así que no necesita
+`.env.local`. Sirve para probar la pantalla de Ventas desde un celular en la misma red Wi-Fi.
+Entra con cualquier correo y contraseña. El demo solo existe en desarrollo: `npm run build` lo elimina.
+
 ### 3. Publicar en Netlify
 
 ```bash

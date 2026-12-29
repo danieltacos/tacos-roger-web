@@ -53,6 +53,8 @@ export const METODOS_PAGO: { valor: MetodoPago; etiqueta: string }[] = [
   { valor: "transferencia", etiqueta: "Transferencia" },
 ];
 
+export type Servicio = "mesa" | "llevar";
+
 export interface ItemCarrito {
   producto_id: number;
   nombre: string;

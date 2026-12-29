@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ProveedorSesion } from "@/lib/sesion";
 import { ProveedorAvisos } from "@/components/ui";
+import { MODO_DEMO } from "@/lib/supabase";
 
 export const metadata: Metadata = {
   title: "Tacos el Roger",
@@ -18,6 +19,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="es-MX">
       <body className="antialiased">
+        {MODO_DEMO && (
+          <div className="bg-maiz px-4 py-1 text-center text-xs font-bold text-tinta">
+            MODO DEMO · datos inventados, no se registran ventas reales
+          </div>
+        )}
         <ProveedorSesion>
           <ProveedorAvisos>{children}</ProveedorAvisos>
         </ProveedorSesion>

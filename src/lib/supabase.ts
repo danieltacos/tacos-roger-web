@@ -1,7 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
+import { fetchDemo } from "./demo";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+/** Datos inventados y sin red. Solo existe en desarrollo: "next build" lo elimina. */
+export const MODO_DEMO = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_MODO_DEMO === "1";
+
+const url = MODO_DEMO ? "http://demo.invalid" : process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = MODO_DEMO ? "demo" : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 if (!url || !key) {
   throw new Error(
@@ -11,6 +15,7 @@ if (!url || !key) {
 
 export const supabase = createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true },
+  ...(MODO_DEMO ? { global: { fetch: fetchDemo } } : {}),
 });
 
 export const BUCKET_FOTOS = "productos";
@@ -23,5 +28,6 @@ export function mensajeError(error: unknown): string {
     return "No se puede borrar porque tiene historial (ventas o recetas). Mejor desactívalo.";
   }
   if (e.code === "42501") return "No tienes permiso para hacer esto.";
+  if (e.code === "PGRST202") return "La base de datos no está actualizada: falta correr un SQL de la carpeta supabase.";
   return e.message ?? String(error);
 }

@@ -14,13 +14,13 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/inicio/",
     scope: "/",
     display: "standalone",
-    background_color: "#c62828",
+    background_color: "#f7ebd9",
     theme_color: "#c62828",
     icons: [
       { src: "/icono-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icono-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      // "maskable": Android lo recorta en círculo; el taco cabe en la zona segura
-      { src: "/icono-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      // "maskable": Android lo recorta en círculo; el logo completo cabe en la zona segura
+      { src: "/icono-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

@@ -1,4 +1,4 @@
-# Cómo publicar la versión 4.1
+# Cómo publicar la versión 4.1.1
 
 Sigue los pasos **en este orden** y no pases al siguiente si una comprobación no sale como dice aquí.
 
@@ -142,7 +142,7 @@ arrastrado la carpeta, es la A.
 **Comprueba**
 
 - Cierra y vuelve a abrir la web en **todos** los celulares.
-- **Más → Acerca de** dice **Versión 4.1.0**. Si no, sigues viendo la anterior: recarga.
+- **Más → Acerca de** dice **Versión 4.1.1**. Si no, sigues viendo la anterior: recarga.
 - No aparece la franja amarilla de "MODO DEMO".
 - Inicio, Ventas, Historial, Reportes e Insumos abren sin avisos rojos.
 

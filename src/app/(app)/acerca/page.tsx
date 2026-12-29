@@ -1,10 +1,8 @@
 import {
   BarChart3,
-  BookOpen,
-  Building2,
-  CalendarDays,
   Code,
-  GraduationCap,
+  FolderGit2,
+  Mail,
   Package,
   ReceiptText,
   ShoppingCart,
@@ -23,20 +21,20 @@ const FUNCIONES: [LucideIcon, string][] = [
   [BarChart3, "Reportes de ventas y ganancia por periodo"],
 ];
 
-const PROYECTO: [LucideIcon, string, string][] = [
-  [User, "Integrante", "Daniel Munguía de la Rosa"],
-  [BookOpen, "Materia", "Desarrollo de Aplicaciones Web en la Nube y Móviles"],
-  [GraduationCap, "Profesor", "Zeus Emanuel Gutiérrez Cobián"],
-  [CalendarDays, "Calendario", "2026B"],
-  [Building2, "Institución", "CUCEI - Universidad de Guadalajara"],
+type Fila = [icono: LucideIcon, titulo: string, valor: string, enlace?: string];
+
+const DESARROLLO: Fila[] = [
+  [User, "Nombre", "Daniel Munguía de la Rosa"],
+  [Mail, "Correo", "danielmunguiadelarosa@gmail.com", "mailto:danielmunguiadelarosa@gmail.com"],
+  [FolderGit2, "GitHub", "github.com/danieltacos", "https://github.com/danieltacos"],
 ];
 
-const TECNICA: [LucideIcon, string, string][] = [
+const TECNICA: Fila[] = [
   [Code, "Tecnología", "Next.js · React · Tailwind CSS · Supabase"],
   [Tag, "Versión", process.env.NEXT_PUBLIC_VERSION ?? ""],
 ];
 
-/** Qué es la app y los créditos del proyecto escolar. La ven todos. */
+/** Qué es la app, quién la hizo y qué versión es. La ven todos. */
 export default function AcercaDe() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -51,8 +49,8 @@ export default function AcercaDe() {
           ))}
         </Tarjeta>
       </Seccion>
-      <Seccion titulo="Proyecto escolar">
-        <Datos filas={PROYECTO} />
+      <Seccion titulo="Desarrollado por">
+        <Datos filas={DESARROLLO} />
       </Seccion>
       <Seccion titulo="Información técnica">
         <Datos filas={TECNICA} />
@@ -70,18 +68,31 @@ function Seccion({ titulo, children }: { titulo: string; children: React.ReactNo
   );
 }
 
-function Datos({ filas }: { filas: [LucideIcon, string, string][] }) {
+function Datos({ filas }: { filas: Fila[] }) {
   return (
     <Tarjeta className="p-4">
       <dl className="space-y-3">
-        {filas.map(([Icono, titulo, valor]) => (
+        {filas.map(([Icono, titulo, valor, enlace]) => (
           <div key={titulo} className="flex items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-crema text-salsa">
               <Icono size={18} />
             </span>
             <div className="min-w-0">
               <dt className="text-xs text-tinta-suave">{titulo}</dt>
-              <dd className="break-words text-sm font-semibold">{valor}</dd>
+              <dd className="break-words text-sm font-semibold">
+                {enlace ? (
+                  // Los de https se abren aparte para no salir de la app
+                  <a
+                    href={enlace}
+                    {...(enlace.startsWith("https") && { target: "_blank", rel: "noopener noreferrer" })}
+                    className="-my-2 inline-block py-2 text-salsa underline"
+                  >
+                    {valor}
+                  </a>
+                ) : (
+                  valor
+                )}
+              </dd>
             </div>
           </div>
         ))}

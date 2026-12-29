@@ -34,7 +34,7 @@ base de datos de Supabase** (no se pierde nada de lo que ya hay).
 - **Productos** (admin): agrupados por categoría, con su receta en el mismo formulario.
 - **Productos, Categorías, Empleados** (admin): alta, edición, activar/desactivar y borrado seguro.
 - **Usuarios** (admin): cambiar roles.
-- **Acerca de** (todos): qué hace la app, versión publicada y créditos del proyecto escolar.
+- **Acerca de** (todos): qué hace la app, quién la desarrolló y versión publicada.
 
 El **cajero** cobra, ve las ventas de hoy y sus tickets, ve insumos y registra compras. No ve totales, costos,
 ganancias, reportes ni ventas canceladas, y no puede cancelar.
@@ -95,7 +95,7 @@ conexión al cobrar, escribe `sin internet` en la nota del pedido. El demo solo 
 
 ### 3. Publicar en Netlify
 
-> **Para pasar a la versión 4.1** (SQL 03, 04 y 05) sigue [docs/PUBLICAR.md](docs/PUBLICAR.md): el orden importa.
+> **Para pasar a la versión 4.1.1** (SQL 03, 04 y 05) sigue [docs/PUBLICAR.md](docs/PUBLICAR.md): el orden importa.
 
 ```bash
 npm run build                # genera la carpeta out/

@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useSesion } from "@/lib/sesion";
+import { Logo } from "@/components/Logo";
 import { Cargando, Modal } from "@/components/ui";
 
 interface Destino {
@@ -89,7 +90,7 @@ export default function LayoutApp({ children }: { children: ReactNode }) {
       {/* Menú lateral (pantallas anchas) */}
       <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-borde bg-papel md:flex print:hidden">
         <div className="flex items-center gap-2 bg-salsa px-4 py-4 text-white">
-          <span className="text-2xl">🌮</span>
+          <Logo className="size-12 rounded-lg p-0.5" />
           <div className="leading-tight">
             <div className="font-display text-lg font-bold">Tacos el Roger</div>
             <div className="text-xs text-white/75">Punto de venta</div>
@@ -119,8 +120,8 @@ export default function LayoutApp({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Barra superior (celular) */}
-      <header className="sticky top-0 z-30 flex items-center gap-2 bg-salsa px-4 py-3 text-white md:hidden print:hidden">
-        <span className="text-xl">🌮</span>
+      <header className="sticky top-0 z-30 flex items-center gap-2 bg-salsa px-4 py-2 text-white md:hidden print:hidden">
+        <Logo className="size-10 rounded-lg p-0.5" />
         <span className="font-display text-lg font-bold">Tacos el Roger</span>
       </header>
 

@@ -11,7 +11,7 @@
 -- Si hay cuentas abiertas, se detiene y no cambia nada: cóbralas o
 -- cancélalas desde la web nueva antes de regresarla.
 --
--- Qué hace: borra las 15 funciones de cuentas.
+-- Qué hace: borra las 17 funciones de cuentas.
 -- Qué NO hace:
 --   - No toca ventas, inventario ni nada de las otras migraciones.
 --   - No borra las 5 tablas: guardan el registro de lo que se quitó. No
@@ -52,8 +52,10 @@ drop function if exists public.cambiar_mesa(uuid, uuid, integer);
 drop function if exists public.juntar_cuentas(uuid, uuid, uuid);
 drop function if exists public.pasar_productos(uuid, uuid, uuid, jsonb);
 drop function if exists public.quitar_de_cuenta(uuid, uuid, jsonb);
+drop function if exists public.cambiar_nota_cuenta(uuid, uuid, text);
 drop function if exists public.agregar_a_cuenta(uuid, uuid, jsonb, text);
 drop function if exists public.abrir_cuenta(uuid, integer, integer, bigint, jsonb, text);
+drop function if exists public.cuenta_poner_nota(uuid, text);
 drop function if exists public.cuenta_juntar(uuid, uuid);
 drop function if exists public.cuenta_renglones(uuid, jsonb);
 drop function if exists public.cuenta_meter(uuid, jsonb);

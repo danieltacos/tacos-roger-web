@@ -10,7 +10,7 @@
 -- Una cuenta abierta NO es una venta: no descuenta inventario ni sale en
 -- reportes. Eso pasa solo al cobrar, con cobrar_venta (migración 03).
 --
--- Solo AGREGA 5 tablas y 15 funciones (8 las usa la web; las otras son
+-- Solo AGREGA 5 tablas y 17 funciones (9 las usa la web; las otras son
 -- internas). No toca tablas, funciones, permisos ni datos existentes: la
 -- web que ya está publicada sigue cobrando igual.
 --
@@ -110,7 +110,7 @@ create table if not exists public.cuenta_registro (
   id           bigint generated always as identity primary key,
   cuenta_id    uuid not null references public.cuenta (id),
   accion       text not null check (accion in
-                 ('abrir', 'agregar', 'quitar', 'pasar', 'juntar', 'cambiar_mesa', 'cancelar', 'vacia', 'cobrar')),
+                 ('abrir', 'agregar', 'quitar', 'pasar', 'juntar', 'cambiar_mesa', 'nota', 'cancelar', 'vacia', 'cobrar')),
   producto_id  bigint,
   producto     text,
   cantidad     integer,
@@ -365,6 +365,30 @@ begin
 end;
 $$;
 
+-- Cambia o borra la nota y anota cómo estaba. Si es la misma, no hace nada.
+create or replace function public.cuenta_poner_nota(p_cuenta_id uuid, p_nota text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_nueva text := nullif(trim(p_nota), '');
+  v_antes text;
+begin
+  if char_length(v_nueva) > 140 then
+    raise exception 'La nota no puede pasar de 140 letras';
+  end if;
+  select nota into v_antes from cuenta where id = p_cuenta_id;
+  if v_nueva is not distinct from v_antes then
+    return;
+  end if;
+  update cuenta set nota = v_nueva where id = p_cuenta_id;
+  perform cuenta_anotar(p_cuenta_id, 'nota',
+    'Antes: ' || coalesce(v_antes, '(sin nota)') || '. Ahora: ' || coalesce(v_nueva, '(sin nota)'));
+end;
+$$;
+
 
 -- ---------------------------------------------------------------------
 -- 6. Funciones de la web. Todas se pueden reintentar con los mismos datos
@@ -439,12 +463,28 @@ begin
     return cuenta_resumen(p_cuenta_id, true);
   end if;
   perform cuenta_exigir_abierta(p_cuenta_id);
-  if char_length(trim(p_nota)) > 140 then
-    raise exception 'La nota no puede pasar de 140 letras';
-  end if;
 
   perform cuenta_meter(p_cuenta_id, p_items);
-  update cuenta set nota = nullif(trim(p_nota), '') where id = p_cuenta_id and p_nota is not null;
+  if p_nota is not null then
+    perform cuenta_poner_nota(p_cuenta_id, p_nota);
+  end if;
+  return cuenta_resumen(p_cuenta_id, false);
+end;
+$$;
+
+-- Cambiar la nota sin agregar productos. Vacía o null = borrarla.
+create or replace function public.cambiar_nota_cuenta(p_operacion uuid, p_cuenta_id uuid, p_nota text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if cuenta_iniciar(p_operacion, 'nota', jsonb_build_array(p_cuenta_id, p_nota)) then
+    return cuenta_resumen(p_cuenta_id, true);
+  end if;
+  perform cuenta_exigir_abierta(p_cuenta_id);
+  perform cuenta_poner_nota(p_cuenta_id, p_nota);
   return cuenta_resumen(p_cuenta_id, false);
 end;
 $$;
@@ -722,10 +762,12 @@ revoke all on function public.cuenta_resumen(uuid, boolean)                     
 revoke all on function public.cuenta_meter(uuid, jsonb)                                     from public, anon, authenticated;
 revoke all on function public.cuenta_renglones(uuid, jsonb)                                 from public, anon, authenticated;
 revoke all on function public.cuenta_juntar(uuid, uuid)                                     from public, anon, authenticated;
+revoke all on function public.cuenta_poner_nota(uuid, text)                                 from public, anon, authenticated;
 
 revoke all on function public.abrir_cuenta(uuid, integer, integer, bigint, jsonb, text)     from public, anon;
 revoke all on function public.agregar_a_cuenta(uuid, uuid, jsonb, text)                     from public, anon;
 revoke all on function public.quitar_de_cuenta(uuid, uuid, jsonb)                           from public, anon;
+revoke all on function public.cambiar_nota_cuenta(uuid, uuid, text)                         from public, anon;
 revoke all on function public.pasar_productos(uuid, uuid, uuid, jsonb)                      from public, anon;
 revoke all on function public.juntar_cuentas(uuid, uuid, uuid)                              from public, anon;
 revoke all on function public.cambiar_mesa(uuid, uuid, integer)                             from public, anon;
@@ -735,6 +777,7 @@ revoke all on function public.cobrar_cuenta(uuid, jsonb, text, numeric, bigint) 
 grant execute on function public.abrir_cuenta(uuid, integer, integer, bigint, jsonb, text)  to authenticated;
 grant execute on function public.agregar_a_cuenta(uuid, uuid, jsonb, text)                  to authenticated;
 grant execute on function public.quitar_de_cuenta(uuid, uuid, jsonb)                        to authenticated;
+grant execute on function public.cambiar_nota_cuenta(uuid, uuid, text)                      to authenticated;
 grant execute on function public.pasar_productos(uuid, uuid, uuid, jsonb)                   to authenticated;
 grant execute on function public.juntar_cuentas(uuid, uuid, uuid)                           to authenticated;
 grant execute on function public.cambiar_mesa(uuid, uuid, integer)                          to authenticated;

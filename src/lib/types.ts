@@ -63,6 +63,14 @@ export interface ItemCarrito {
   cantidad: number;
 }
 
+/** Respuesta de cobrar_venta (supabase/03_unificar_apps.sql) */
+export interface VentaCobrada {
+  venta_id: number;
+  total: number;
+  efectivo_recibido: number | null;
+  repetida: boolean; // el pedido ya se había registrado antes
+}
+
 export interface FilaReporteDia {
   dia: string; // YYYY-MM-DD
   total: number;

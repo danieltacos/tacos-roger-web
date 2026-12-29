@@ -51,3 +51,23 @@ export function revisarInsumos(items: ItemCarrito[], recetas: InsumoReceta[]): A
     noAlcanza: usos.filter((u) => u.hay > 0 && u.hay < u.usa),
   };
 }
+
+/** Identificador único del pedido (UUID v4). No usa crypto.randomUUID porque solo existe en https. */
+export function nuevoPedidoId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * ¿La base rechazó el cobro con seguridad? (entonces no se guardó nada).
+ * Cualquier otra falla deja la duda: la venta pudo registrarse aunque no llegara la respuesta.
+ *
+ * Al reintentar solo cuentan los errores de cobrar_venta, que primero busca si el pedido ya existe;
+ * un permiso vencido, por ejemplo, no dice nada sobre el envío anterior.
+ */
+export function rechazoSeguro(codigo: string | undefined, esReintento: boolean): boolean {
+  return (esReintento ? /^(P0001|2[23])/ : /^(P0001|2[23]|42|PGRST)/).test(codigo ?? "");
+}

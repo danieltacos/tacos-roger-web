@@ -38,6 +38,7 @@ const perfiles = [
 ];
 
 let ultimaVenta = 0;
+const cobradas = new Map<string, { venta_id: number; total: number; efectivo_recibido: number | null }>();
 
 const json = (datos: unknown, status = 200) =>
   new Response(JSON.stringify(datos), { status, headers: { "Content-Type": "application/json" } });
@@ -63,6 +64,8 @@ interface CuerpoCobro {
   p_metodo_pago: string;
   p_items: { producto_id: number; cantidad: number; precio: number }[];
   p_servicio: string;
+  p_pedido_id: string;
+  p_nota: string | null;
   p_mesa: number | null;
   p_efectivo_recibido: number | null;
 }
@@ -70,6 +73,8 @@ interface CuerpoCobro {
 /** Mismas reglas principales que cobrar_venta en supabase/03_unificar_apps.sql */
 function cobrarVenta(c: CuerpoCobro) {
   const total = c.p_items.reduce((s, i) => s + i.cantidad * i.precio, 0);
+  const yaCobrada = cobradas.get(c.p_pedido_id);
+  if (yaCobrada) return json({ ...yaCobrada, repetida: true });
   if (c.p_items.length === 0) return rechazar("El carrito está vacío");
   if (c.p_servicio === "mesa" && !((c.p_mesa ?? 0) > 0)) return rechazar("Escribe el número de mesa");
   if (c.p_efectivo_recibido !== null && c.p_metodo_pago !== "efectivo")
@@ -82,7 +87,11 @@ function cobrarVenta(c: CuerpoCobro) {
       const insumo = insumos.find((x) => x.id === r.insumo_id)!;
       insumo.stock_actual = Math.round((insumo.stock_actual - r.cantidad_usada * i.cantidad) * 100) / 100;
     }
-  return json(++ultimaVenta);
+  const venta = { venta_id: ++ultimaVenta, total, efectivo_recibido: c.p_efectivo_recibido };
+  cobradas.set(c.p_pedido_id, venta);
+  // Para probar una falla de conexión: la venta se registra, pero la respuesta nunca llega
+  if (c.p_nota?.toLowerCase().includes("sin internet")) throw new TypeError("Failed to fetch");
+  return json({ ...venta, repetida: false });
 }
 
 export async function fetchDemo(entrada: RequestInfo | URL, init?: RequestInit): Promise<Response> {

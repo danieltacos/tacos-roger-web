@@ -4,7 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import { Minus, Pencil, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { mensajeError, supabase } from "@/lib/supabase";
 import { dinero, numero } from "@/lib/formato";
-import { billetesPara, centavos, leerMonto, revisarInsumos, type InsumoReceta } from "@/lib/cobro";
+import {
+  billetesPara,
+  centavos,
+  leerMonto,
+  nuevoPedidoId,
+  rechazoSeguro,
+  revisarInsumos,
+  type InsumoReceta,
+} from "@/lib/cobro";
 import {
   METODOS_PAGO,
   type Categoria,
@@ -13,12 +21,19 @@ import {
   type MetodoPago,
   type Producto,
   type Servicio,
+  type VentaCobrada,
 } from "@/lib/types";
 import { Boton, BotonIcono, Campo, Cargando, Modal, Selector, Vacio, useAvisos } from "@/components/ui";
 
 const CLAVE_CARRITO = "tacos-roger:carrito";
+/** Si no hay respuesta en este tiempo, se deja de esperar y se ofrece reintentar. */
+const ESPERA_COBRO_MS = 15_000;
 
 interface CarritoGuardado {
+  /** Identifica al pedido en la base para no registrarlo dos veces. */
+  pedidoId: string | null;
+  /** Se envió a cobrar y no se supo si quedó registrado: no se edita hasta reintentar. */
+  pendiente: boolean;
   items: ItemCarrito[];
   empleadoId: number | null;
   metodoPago: MetodoPago;
@@ -51,6 +66,8 @@ export default function Ventas() {
   const [items, setItems] = useState<ItemCarrito[]>([]);
   const [empleadoId, setEmpleadoId] = useState<number | null>(null);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>("efectivo");
+  const [pedidoId, setPedidoId] = useState<string | null>(null);
+  const [pendiente, setPendiente] = useState(false);
   const [servicio, setServicio] = useState<Servicio>("llevar");
   const [mesa, setMesa] = useState("");
   const [nota, setNota] = useState("");
@@ -102,7 +119,10 @@ export default function Ventas() {
   useEffect(() => {
     const g = leerCarrito();
     if (g) {
-      setItems(g.items ?? []);
+      const guardados = g.items ?? [];
+      setItems(guardados);
+      setPedidoId(g.pedidoId ?? (guardados.length > 0 ? nuevoPedidoId() : null));
+      setPendiente(g.pendiente ?? false);
       setEmpleadoId(g.empleadoId ?? null);
       setMetodoPago(g.metodoPago ?? "efectivo");
       setServicio(g.servicio ?? "llevar");
@@ -116,11 +136,14 @@ export default function Ventas() {
   useEffect(() => {
     if (!carritoListo) return;
     try {
-      localStorage.setItem(CLAVE_CARRITO, JSON.stringify({ items, empleadoId, metodoPago, servicio, mesa, nota, efectivo }));
+      localStorage.setItem(
+        CLAVE_CARRITO,
+        JSON.stringify({ pedidoId, pendiente, items, empleadoId, metodoPago, servicio, mesa, nota, efectivo }),
+      );
     } catch {
       /* sin almacenamiento disponible: el carrito solo vive en memoria */
     }
-  }, [items, empleadoId, metodoPago, servicio, mesa, nota, efectivo, carritoListo]);
+  }, [pedidoId, pendiente, items, empleadoId, metodoPago, servicio, mesa, nota, efectivo, carritoListo]);
 
   /* --- Derivados --- */
   const visibles = useMemo(() => {
@@ -139,15 +162,17 @@ export default function Ventas() {
   const avisoInsumos = useMemo(() => revisarInsumos(items, recetas), [items, recetas]);
 
   /* --- Acciones del carrito --- */
-  const agregar = useCallback((p: Producto) => {
+  function agregar(p: Producto) {
+    if (pendiente) return avisar("Primero reintenta el cobro pendiente", "error");
     setUltimaVenta(null);
+    if (items.length === 0) setPedidoId(nuevoPedidoId()); // empieza un pedido nuevo
     setItems((actual) => {
       const ya = actual.find((i) => i.producto_id === p.id);
       if (ya) return actual.map((i) => (i === ya ? { ...i, cantidad: i.cantidad + 1 } : i));
       const precio = Number(p.precio);
       return [...actual, { producto_id: p.id, nombre: p.nombre, precio, precio_catalogo: precio, cantidad: 1 }];
     });
-  }, []);
+  }
 
   const cambiarCantidad = (id: number, delta: number) =>
     setItems((a) =>
@@ -173,6 +198,8 @@ export default function Ventas() {
 
   function limpiarPedido() {
     setItems([]);
+    setPedidoId(null);
+    setPendiente(false);
     setMesa("");
     setNota("");
     setEfectivo("");
@@ -194,20 +221,47 @@ export default function Ventas() {
     // «Confirmar» aparece donde estaba «Cobrar»: un doble toque accidental no debe registrar la venta
     if (e.timeStamp - abiertaEn.current < 400) return;
     setEnviando(true);
-    const { data, error } = await supabase.rpc("cobrar_venta", {
-      p_empleado_id: empleadoId,
-      p_metodo_pago: metodoPago,
-      p_items: items.map((i) => ({ producto_id: i.producto_id, cantidad: i.cantidad, precio: i.precio })),
-      p_servicio: servicio,
-      p_mesa: servicio === "mesa" ? Number(mesa) : null,
-      p_nota: nota.trim() || null,
-      p_efectivo_recibido: recibido,
-    });
+    const corte = new AbortController();
+    const reloj = setTimeout(() => corte.abort(), ESPERA_COBRO_MS);
+    const { data, error } = await supabase
+      .rpc("cobrar_venta", {
+        p_empleado_id: empleadoId,
+        p_metodo_pago: metodoPago,
+        p_items: items.map((i) => ({ producto_id: i.producto_id, cantidad: i.cantidad, precio: i.precio })),
+        p_servicio: servicio,
+        p_pedido_id: pedidoId,
+        p_mesa: servicio === "mesa" ? Number(mesa) : null,
+        p_nota: nota.trim() || null,
+        p_efectivo_recibido: recibido,
+      })
+      .abortSignal(corte.signal);
+    clearTimeout(reloj);
     setEnviando(false);
 
-    if (error) return avisar(mensajeError(error), "error");
+    if (error) {
+      if (!rechazoSeguro(error.code, pendiente)) return setPendiente(true);
+      setPendiente(false);
+      return avisar(mensajeError(error), "error");
+    }
 
-    setUltimaVenta({ id: Number(data), total, cambio });
+    const venta = data as VentaCobrada;
+    // Raro (p. ej. el mismo carrito en dos pestañas): el pedido ya se había cobrado y luego se modificó
+    if (venta.repetida && Number(venta.total) !== total) {
+      setPedidoId(nuevoPedidoId());
+      setPendiente(false);
+      setConfirmando(false);
+      return avisar(
+        `Este pedido ya se había cobrado como venta #${venta.venta_id} por ${dinero(venta.total)}. Quita lo ya cobrado antes de volver a cobrar.`,
+        "error",
+      );
+    }
+
+    const pago = venta.efectivo_recibido;
+    setUltimaVenta({
+      id: venta.venta_id,
+      total: Number(venta.total),
+      cambio: pago === null ? null : centavos(Number(pago) - Number(venta.total)),
+    });
     limpiarPedido();
     setConfirmando(false);
     setCarritoMovil(false);
@@ -217,8 +271,15 @@ export default function Ventas() {
   if (cargando) return <Cargando />;
 
   /* --- Orden: contenido y pie (se usan en escritorio y en la hoja del celular) --- */
+  const avisoPendiente = pendiente && (
+    <p className="rounded-lg bg-maiz/20 p-3 text-sm text-tinta">
+      <b>Se cortó la conexión al cobrar.</b> No sabemos si la venta quedó registrada. Reintenta: si ya estaba, no se
+      cobra dos veces.
+    </p>
+  );
+
   const contenidoOrden = (
-    <div className="space-y-4">
+    <fieldset disabled={pendiente} className={`min-w-0 space-y-4 ${pendiente ? "opacity-60" : ""}`}>
       <div className="space-y-2">
         {items.length === 0 ? (
           <div className="py-8 text-center text-sm text-tinta-suave">
@@ -363,11 +424,12 @@ export default function Ventas() {
           </button>
         </>
       )}
-    </div>
+    </fieldset>
   );
 
   const pieOrden = (
     <div className="w-full space-y-2">
+      {avisoPendiente}
       <div className="flex items-baseline justify-between">
         <span className="text-sm text-tinta-suave">
           Total · {piezas} {piezas === 1 ? "pieza" : "piezas"}
@@ -381,7 +443,7 @@ export default function Ventas() {
         </div>
       )}
       <Boton tamano="grande" className="w-full" onClick={pedirConfirmacion} disabled={enviando || items.length === 0}>
-        Cobrar
+        {pendiente ? "Reintentar cobro" : "Cobrar"}
       </Boton>
     </div>
   );
@@ -492,11 +554,12 @@ export default function Ventas() {
               Volver
             </Boton>
             <Boton tamano="grande" className="flex-1" onClick={cobrar} disabled={enviando}>
-              {enviando ? "Registrando…" : `Confirmar ${dinero(total)}`}
+              {enviando ? "Registrando…" : `${pendiente ? "Reintentar" : "Confirmar"} ${dinero(total)}`}
             </Boton>
           </>
         }
       >
+        {pendiente && <div className="mb-3">{avisoPendiente}</div>}
         <dl className="space-y-2 text-sm">
           <Renglon titulo="Servicio">{servicio === "mesa" ? `Mesa ${Number(mesa)}` : "Para llevar"}</Renglon>
           <Renglon titulo="Pago">{METODOS_PAGO.find((m) => m.valor === metodoPago)?.etiqueta}</Renglon>

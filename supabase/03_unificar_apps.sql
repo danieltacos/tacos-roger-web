@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Tacos el Roger · Migración 03 (funciones de la app de Expo)
 -- ---------------------------------------------------------------------
--- Solo AGREGA 4 columnas opcionales y 5 funciones nuevas. No borra ni
+-- Solo AGREGA 5 columnas opcionales, 1 índice y 5 funciones nuevas. No borra ni
 -- modifica datos, y NO toca ninguna función existente: registrar_venta,
 -- cancelar_venta y registrar_compra quedan idénticas, así que la web
 -- que ya está publicada sigue cobrando igual.
@@ -57,6 +57,11 @@ alter table public.venta add column if not exists nota text
 alter table public.venta add column if not exists efectivo_recibido numeric(10,2)
   constraint venta_efectivo_check check (efectivo_recibido >= 0);
 
+-- Identificador que la web genera para cada pedido. El índice único impide
+-- que existan dos ventas del mismo pedido (los vacíos no chocan entre sí).
+alter table public.venta add column if not exists pedido_id uuid;
+create unique index if not exists venta_pedido_id_idx on public.venta (pedido_id);
+
 
 -- ---------------------------------------------------------------------
 -- 2. cobrar_venta: la usará la web nueva
@@ -64,28 +69,50 @@ alter table public.venta add column if not exists efectivo_recibido numeric(10,2
 --    descuento de inventario) y le agrega servicio, mesa, nota y
 --    efectivo. Todo es una sola transacción: si un dato es inválido, no
 --    se guarda la venta ni se descuenta nada.
+--
+--    Sin duplicados: si se corta la conexión, la web vuelve a mandar el
+--    mismo p_pedido_id. Si ese pedido ya tiene venta, regresa esa misma
+--    venta sin registrar otra ni descontar inventario.
+--
+--    Regresa: {"venta_id", "total", "efectivo_recibido", "repetida"}
+--    (repetida = true cuando la venta ya existía).
 -- ---------------------------------------------------------------------
 create or replace function public.cobrar_venta(
   p_empleado_id       bigint,
   p_metodo_pago       text,
   p_items             jsonb,
   p_servicio          text,
+  p_pedido_id         uuid,
   p_mesa              integer default null,
   p_nota              text    default null,
   p_efectivo_recibido numeric default null
 )
-returns bigint
+returns jsonb
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
   v_venta_id bigint;
-  v_total    numeric;
+  v_venta    venta%rowtype;
 begin
   if auth.uid() is null then
     raise exception 'Necesitas iniciar sesión';
   end if;
+  if p_pedido_id is null then
+    raise exception 'Falta el identificador del pedido';
+  end if;
+
+  -- Si el mismo pedido llega dos veces al mismo tiempo, el segundo espera
+  -- aquí a que termine el primero. Este bloqueo es solo de ese pedido.
+  perform pg_advisory_xact_lock(hashtextextended(p_pedido_id::text, 0));
+
+  select * into v_venta from venta where pedido_id = p_pedido_id;
+  if found then
+    return jsonb_build_object('venta_id', v_venta.id, 'total', v_venta.total,
+                              'efectivo_recibido', v_venta.efectivo_recibido, 'repetida', true);
+  end if;
+
   if p_servicio is null or p_servicio not in ('mesa', 'llevar') then
     raise exception 'Elige si es para mesa o para llevar';
   end if;
@@ -105,15 +132,17 @@ begin
   set servicio          = p_servicio,
       mesa              = case when p_servicio = 'mesa' then p_mesa end,
       nota              = nullif(trim(p_nota), ''),
-      efectivo_recibido = p_efectivo_recibido
+      efectivo_recibido = p_efectivo_recibido,
+      pedido_id         = p_pedido_id
   where id = v_venta_id
-  returning total into v_total;
+  returning * into v_venta;
 
-  if p_efectivo_recibido < v_total then
+  if p_efectivo_recibido < v_venta.total then
     raise exception 'El efectivo recibido no alcanza para cubrir el total';
   end if;
 
-  return v_venta_id;
+  return jsonb_build_object('venta_id', v_venta.id, 'total', v_venta.total,
+                            'efectivo_recibido', v_venta.efectivo_recibido, 'repetida', false);
 end;
 $$;
 
@@ -273,13 +302,13 @@ $$;
 -- ---------------------------------------------------------------------
 -- 6. Permisos: solo usuarios con sesión
 -- ---------------------------------------------------------------------
-revoke all on function public.cobrar_venta(bigint, text, jsonb, text, integer, text, numeric) from public, anon;
+revoke all on function public.cobrar_venta(bigint, text, jsonb, text, uuid, integer, text, numeric) from public, anon;
 revoke all on function public.registrar_entrada(bigint, numeric, numeric, text)               from public, anon;
 revoke all on function public.ajustar_inventario(bigint, numeric, text)                       from public, anon;
 revoke all on function public.reporte_metodos_pago(date, date, text)                          from public, anon;
 revoke all on function public.reporte_categorias(date, date, text)                            from public, anon;
 
-grant execute on function public.cobrar_venta(bigint, text, jsonb, text, integer, text, numeric) to authenticated;
+grant execute on function public.cobrar_venta(bigint, text, jsonb, text, uuid, integer, text, numeric) to authenticated;
 grant execute on function public.registrar_entrada(bigint, numeric, numeric, text)               to authenticated;
 grant execute on function public.ajustar_inventario(bigint, numeric, text)                       to authenticated;
 grant execute on function public.reporte_metodos_pago(date, date, text)                          to authenticated;

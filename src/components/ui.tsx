@@ -98,6 +98,54 @@ export function Selector({
 }
 
 /* ------------------------------------------------------------------ */
+/* Elegir una opción                                                   */
+/* ------------------------------------------------------------------ */
+export function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
+        activo ? "border-salsa bg-salsa text-white" : "border-borde bg-white text-tinta-suave hover:text-tinta"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Opciones<T extends string>({
+  etiqueta,
+  valor,
+  opciones,
+  onCambiar,
+}: {
+  etiqueta: string;
+  valor: T;
+  opciones: { valor: T; etiqueta: string }[];
+  onCambiar: (valor: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={etiqueta}>
+      <span className="text-xs font-semibold text-tinta-suave">{etiqueta}</span>
+      <div className="mt-1 flex gap-1 rounded-lg bg-crema p-1">
+        {opciones.map((o) => (
+          <button
+            key={o.valor}
+            aria-pressed={valor === o.valor}
+            onClick={() => onCambiar(o.valor)}
+            className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
+              valor === o.valor ? "bg-white text-salsa shadow-sm" : "text-tinta-suave"
+            }`}
+          >
+            {o.etiqueta}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Tarjeta y encabezado de página                                      */
 /* ------------------------------------------------------------------ */
 export function Tarjeta({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -215,6 +263,7 @@ interface Confirmacion {
   titulo: string;
   mensaje: string;
   textoConfirmar?: string;
+  textoCancelar?: string;
   peligro?: boolean;
 }
 
@@ -253,7 +302,7 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
   return (
     <ContextoAvisos.Provider value={{ avisar, confirmar }}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex print:hidden flex-col items-center gap-2 px-4 md:bottom-6">
+      <div className="pointer-events-none fixed inset-x-0 top-16 z-[60] flex print:hidden flex-col items-center gap-2 px-4 md:bottom-6 md:top-auto">
         {avisos.map((a) => (
           <div
             key={a.id}
@@ -273,7 +322,7 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
         pie={
           <>
             <Boton variante="secundario" onClick={() => responder(false)}>
-              No
+              {conf?.textoCancelar ?? "No"}
             </Boton>
             <Boton onClick={() => responder(true)}>
               {conf?.textoConfirmar ?? "Sí"}

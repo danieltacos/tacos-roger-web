@@ -1,4 +1,5 @@
 import { centavos } from "./cobro";
+import { crearCuentasDemo } from "./demoCuentas";
 import { diaDe, hoy } from "./formato";
 
 /**
@@ -326,11 +327,13 @@ const obligatorios: Record<string, string[]> = {
 /** ¿Otra tabla usa este registro? (en la base, la llave foránea impide borrarlo) */
 function enUso(tabla: string, id: unknown): boolean {
   if (tabla === "categoria") return productos.some((p) => p.categoria_id === id);
-  if (tabla === "empleado") return ventas.some((v) => v.empleado_id === id);
+  if (tabla === "empleado") return ventas.some((v) => v.empleado_id === id) || cuentas.usa("empleado_id", id);
   if (tabla === "insumo") return recetas.some((r) => r.insumo_id === id) || movimientos.some((m) => m.insumo_id === id);
   if (tabla === "producto")
     return (
-      recetas.some((r) => r.producto_id === id) || ventas.some((v) => v.detalle_venta.some((d) => d.producto_id === id))
+      recetas.some((r) => r.producto_id === id) ||
+      cuentas.usa("producto_id", id) ||
+      ventas.some((v) => v.detalle_venta.some((d) => d.producto_id === id))
     );
   return false;
 }
@@ -387,7 +390,7 @@ function leer(tabla: string, admin: boolean): object[] {
     case "perfil":
       return perfiles;
     default:
-      return editables[tabla] ?? [];
+      return cuentas.leer(tabla, admin) ?? editables[tabla] ?? [];
   }
 }
 
@@ -416,9 +419,17 @@ function cobrarVenta(c: CuerpoCobro) {
     empleado: { nombre: empleados.find((e) => e.id === c.p_empleado_id)?.nombre ?? "" },
   });
   moverStock(venta, -1);
-  // Para probar una falla de conexión: la venta se registra, pero la respuesta nunca llega
-  if (c.p_nota?.toLowerCase().includes("sin internet")) throw new TypeError("Failed to fetch");
   return respuesta(venta, false);
+}
+
+const cuentas = crearCuentasDemo({ productos, empleados, json, cobrar: cobrarVenta });
+
+/* Botones del modo demo (src/components/ControlesDemo.tsx) */
+export const otroCelular = cuentas.otroCelular;
+let alCortar: (() => void) | null = null;
+/** El próximo envío de una cuenta se aplica, pero su respuesta nunca llega. */
+export function cortarSiguiente(alOcurrir: () => void) {
+  alCortar = alOcurrir;
 }
 
 export async function fetchDemo(entrada: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -434,9 +445,22 @@ export async function fetchDemo(entrada: RequestInfo | URL, init?: RequestInit):
 
   const enRango = () =>
     ventas.filter((v) => admin && !v.cancelada && diaDe(v.fecha) >= cuerpo.p_desde && diaDe(v.fecha) <= cuerpo.p_hasta);
-  switch (ruta.replace("/rest/v1/rpc/", "")) {
-    case "cobrar_venta":
-      return cobrarVenta(cuerpo);
+  const fn = ruta.replace("/rest/v1/rpc/", "");
+  const deCuenta = await cuentas.llamar(fn, cuerpo, { nombre: perfiles[admin ? 0 : 1].nombre, admin });
+  if (deCuenta) {
+    if (!alCortar) return deCuenta;
+    alCortar();
+    alCortar = null;
+    throw new TypeError("Failed to fetch");
+  }
+  switch (fn) {
+    case "cobrar_venta": {
+      const repetida = ventas.some((v) => v.pedido_id === cuerpo.p_pedido_id);
+      const r = cobrarVenta(cuerpo);
+      // Para probar una falla de conexión: la venta se registra, pero la respuesta nunca llega
+      if (r.ok && !repetida && cuerpo.p_nota?.toLowerCase().includes("sin internet")) throw new TypeError("Failed to fetch");
+      return r;
+    }
     case "cancelar_venta":
       return admin ? cancelarVenta(cuerpo.p_venta_id) : rechazar("Solo un administrador puede cancelar ventas");
     case "ventas_del_dia":

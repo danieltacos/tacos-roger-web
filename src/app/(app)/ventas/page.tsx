@@ -2,32 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
-import { Minus, Pencil, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ShoppingCart } from "lucide-react";
 import { mensajeError, supabase } from "@/lib/supabase";
 import { dinero, numero } from "@/lib/formato";
-import {
-  billetesPara,
-  centavos,
-  leerMonto,
-  nuevoPedidoId,
-  rechazoSeguro,
-  revisarInsumos,
-  type InsumoReceta,
-} from "@/lib/cobro";
-import {
-  METODOS_PAGO,
-  etiquetaPago,
-  type Categoria,
-  type Empleado,
-  type ItemCarrito,
-  type MetodoPago,
-  type Producto,
-  type Servicio,
-  type VentaCobrada,
-} from "@/lib/types";
-import { Boton, BotonIcono, Campo, Cargando, Modal, Selector, Vacio, useAvisos } from "@/components/ui";
+import { centavos, nuevoPedidoId, rechazoSeguro, revisarInsumos, type InsumoReceta } from "@/lib/cobro";
+import { CLAVE_CARRITO, agregarItem, cambiarItem } from "@/lib/cuentas";
+import { useMenu } from "@/lib/usarMenu";
+import { etiquetaPago, type ItemCarrito, type MetodoPago, type Producto, type VentaCobrada } from "@/lib/types";
+import { Catalogo } from "@/components/Catalogo";
+import { LineaPedido, ModalPrecio } from "@/components/LineaPedido";
+import { Pago, calcularCambio } from "@/components/Pago";
+import { Boton, Campo, Cargando, Modal, Opciones, Selector, useAvisos } from "@/components/ui";
 
-const CLAVE_CARRITO = "tacos-roger:carrito";
 /** Si no hay respuesta en este tiempo, se deja de esperar y se ofrece reintentar. */
 const ESPERA_COBRO_MS = 15_000;
 
@@ -39,8 +26,6 @@ interface CarritoGuardado {
   items: ItemCarrito[];
   empleadoId: number | null;
   metodoPago: MetodoPago;
-  servicio: Servicio;
-  mesa: string;
   nota: string;
   efectivo: string;
 }
@@ -56,22 +41,15 @@ function leerCarrito(): Partial<CarritoGuardado> | null {
 
 export default function Ventas() {
   const { avisar } = useAvisos();
-  const [cargando, setCargando] = useState(true);
-  const [productos, setProductos] = useState<Producto[]>([]);
-  const [categorias, setCategorias] = useState<Categoria[]>([]);
-  const [empleados, setEmpleados] = useState<Empleado[]>([]);
+  const router = useRouter();
+  const menu = useMenu();
   const [recetas, setRecetas] = useState<InsumoReceta[]>([]);
-
-  const [filtroCategoria, setFiltroCategoria] = useState<number | null>(null);
-  const [busqueda, setBusqueda] = useState("");
 
   const [items, setItems] = useState<ItemCarrito[]>([]);
   const [empleadoId, setEmpleadoId] = useState<number | null>(null);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>("efectivo");
   const [pedidoId, setPedidoId] = useState<string | null>(null);
   const [pendiente, setPendiente] = useState(false);
-  const [servicio, setServicio] = useState<Servicio>("llevar");
-  const [mesa, setMesa] = useState("");
   const [nota, setNota] = useState("");
   const [efectivo, setEfectivo] = useState("");
   const [carritoListo, setCarritoListo] = useState(false);
@@ -82,28 +60,6 @@ export default function Ventas() {
   const [ultimaVenta, setUltimaVenta] = useState<{ id: number; total: number; cambio: number | null } | null>(null);
   const [carritoMovil, setCarritoMovil] = useState(false);
   const [editandoPrecio, setEditandoPrecio] = useState<ItemCarrito | null>(null);
-  const [precioTexto, setPrecioTexto] = useState("");
-
-  /* --- Carga inicial --- */
-  useEffect(() => {
-    (async () => {
-      const [p, c, e] = await Promise.all([
-        supabase
-          .from("producto")
-          .select("id, nombre, precio, categoria_id, imagen_url, activo, categoria(nombre)")
-          .eq("activo", true)
-          .order("nombre"),
-        supabase.from("categoria").select("id, nombre, activo").eq("activo", true).order("nombre"),
-        supabase.from("empleado").select("id, nombre, activo").eq("activo", true).order("nombre"),
-      ]);
-      const error = p.error ?? c.error ?? e.error;
-      if (error) avisar(mensajeError(error), "error");
-      setProductos((p.data ?? []) as unknown as Producto[]);
-      setCategorias((c.data ?? []) as Categoria[]);
-      setEmpleados((e.data ?? []) as Empleado[]);
-      setCargando(false);
-    })();
-  }, [avisar]);
 
   /* --- Recetas y stock, solo para el aviso de insumos: si falla, se cobra igual --- */
   const cargarRecetas = useCallback(async () => {
@@ -127,8 +83,6 @@ export default function Ventas() {
       setPendiente(g.pendiente ?? false);
       setEmpleadoId(g.empleadoId ?? null);
       setMetodoPago(g.metodoPago ?? "efectivo");
-      setServicio(g.servicio ?? "llevar");
-      setMesa(g.mesa ?? "");
       setNota(g.nota ?? "");
       setEfectivo(g.efectivo ?? "");
     }
@@ -140,27 +94,18 @@ export default function Ventas() {
     try {
       localStorage.setItem(
         CLAVE_CARRITO,
-        JSON.stringify({ pedidoId, pendiente, items, empleadoId, metodoPago, servicio, mesa, nota, efectivo }),
+        JSON.stringify({ pedidoId, pendiente, items, empleadoId, metodoPago, nota, efectivo }),
       );
     } catch {
       /* sin almacenamiento disponible: el carrito solo vive en memoria */
     }
-  }, [pedidoId, pendiente, items, empleadoId, metodoPago, servicio, mesa, nota, efectivo, carritoListo]);
+  }, [pedidoId, pendiente, items, empleadoId, metodoPago, nota, efectivo, carritoListo]);
 
   /* --- Derivados --- */
-  const visibles = useMemo(() => {
-    const b = busqueda.trim().toLowerCase();
-    return productos.filter(
-      (p) => (filtroCategoria === null || p.categoria_id === filtroCategoria) && (!b || p.nombre.toLowerCase().includes(b)),
-    );
-  }, [productos, filtroCategoria, busqueda]);
-
   const total = centavos(items.reduce((s, i) => s + i.precio * i.cantidad, 0));
   const piezas = items.reduce((s, i) => s + i.cantidad, 0);
 
-  // null = no se capturó con cuánto paga (es opcional)
-  const recibido = metodoPago === "efectivo" ? leerMonto(efectivo) : null;
-  const cambio = recibido === null || Number.isNaN(recibido) ? null : centavos(recibido - total);
+  const { recibido, cambio } = calcularCambio(metodoPago, efectivo, total);
   const avisoInsumos = useMemo(() => revisarInsumos(items, recetas), [items, recetas]);
 
   /* --- Acciones del carrito --- */
@@ -168,41 +113,13 @@ export default function Ventas() {
     if (pendiente) return avisar("Primero reintenta el cobro pendiente", "error");
     setUltimaVenta(null);
     if (items.length === 0) setPedidoId(nuevoPedidoId()); // empieza un pedido nuevo
-    setItems((actual) => {
-      const ya = actual.find((i) => i.producto_id === p.id);
-      if (ya) return actual.map((i) => (i === ya ? { ...i, cantidad: i.cantidad + 1 } : i));
-      const precio = Number(p.precio);
-      return [...actual, { producto_id: p.id, nombre: p.nombre, precio, precio_catalogo: precio, cantidad: 1 }];
-    });
-  }
-
-  const cambiarCantidad = (id: number, delta: number) =>
-    setItems((a) =>
-      a.map((i) => (i.producto_id === id ? { ...i, cantidad: i.cantidad + delta } : i)).filter((i) => i.cantidad > 0),
-    );
-
-  const quitar = (id: number) => setItems((a) => a.filter((i) => i.producto_id !== id));
-
-  function abrirEditarPrecio(item: ItemCarrito) {
-    setEditandoPrecio(item);
-    setPrecioTexto(String(item.precio));
-  }
-
-  function guardarPrecio() {
-    const valor = leerMonto(precioTexto); // null si está vacío: no se toma como $0
-    if (!editandoPrecio || valor === null || Number.isNaN(valor)) {
-      avisar("Escribe un precio válido (hasta 2 decimales)", "error");
-      return;
-    }
-    setItems((a) => a.map((i) => (i.producto_id === editandoPrecio.producto_id ? { ...i, precio: valor } : i)));
-    setEditandoPrecio(null);
+    setItems((actual) => agregarItem(actual, p));
   }
 
   function limpiarPedido() {
     setItems([]);
     setPedidoId(null);
     setPendiente(false);
-    setMesa("");
     setNota("");
     setEfectivo("");
   }
@@ -211,7 +128,6 @@ export default function Ventas() {
   function pedirConfirmacion(e: MouseEvent) {
     if (items.length === 0) return avisar("Agrega al menos un producto", "error");
     if (empleadoId === null) return avisar("Selecciona qué empleado hizo la venta", "error");
-    if (servicio === "mesa" && !(Number(mesa) > 0)) return avisar("Escribe el número de mesa", "error");
     if (Number.isNaN(recibido)) return avisar("Revisa con cuánto paga el cliente", "error");
     if (cambio !== null && cambio < 0) return avisar(`Faltan ${dinero(-cambio)} para cubrir el total`, "error");
     abiertaEn.current = e.timeStamp;
@@ -230,9 +146,8 @@ export default function Ventas() {
         p_empleado_id: empleadoId,
         p_metodo_pago: metodoPago,
         p_items: items.map((i) => ({ producto_id: i.producto_id, cantidad: i.cantidad, precio: i.precio })),
-        p_servicio: servicio,
+        p_servicio: "llevar",
         p_pedido_id: pedidoId,
-        p_mesa: servicio === "mesa" ? Number(mesa) : null,
         p_nota: nota.trim() || null,
         p_efectivo_recibido: recibido,
       })
@@ -270,7 +185,7 @@ export default function Ventas() {
     cargarRecetas();
   }
 
-  if (cargando) return <Cargando />;
+  if (!menu) return <Cargando />;
 
   /* --- Orden: contenido y pie (se usan en escritorio y en la hoja del celular) --- */
   const avisoPendiente = pendiente && (
@@ -302,36 +217,13 @@ export default function Ventas() {
           </div>
         ) : (
           items.map((i) => (
-            <div key={i.producto_id} className="rounded-lg border border-borde bg-papel p-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold">{i.nombre}</div>
-                  <button
-                    onClick={() => abrirEditarPrecio(i)}
-                    className="cifras inline-flex items-center gap-1 text-xs text-tinta-suave hover:text-salsa"
-                  >
-                    {dinero(i.precio)} c/u
-                    {i.precio !== i.precio_catalogo && <span className="font-semibold text-maiz">· especial</span>}
-                    <Pencil size={11} />
-                  </button>
-                </div>
-                <BotonIcono etiqueta={`Quitar ${i.nombre}`} onClick={() => quitar(i.producto_id)} className="size-7">
-                  <Trash2 size={15} />
-                </BotonIcono>
-              </div>
-              <div className="mt-2 flex items-center justify-between">
-                <div className="flex items-center rounded-lg border border-borde bg-white">
-                  <BotonIcono etiqueta="Uno menos" onClick={() => cambiarCantidad(i.producto_id, -1)} className="size-8">
-                    <Minus size={15} />
-                  </BotonIcono>
-                  <span className="cifras w-8 text-center text-sm font-bold">{i.cantidad}</span>
-                  <BotonIcono etiqueta="Uno más" onClick={() => cambiarCantidad(i.producto_id, 1)} className="size-8">
-                    <Plus size={15} />
-                  </BotonIcono>
-                </div>
-                <span className="cifras text-sm font-bold">{dinero(i.precio * i.cantidad)}</span>
-              </div>
-            </div>
+            <LineaPedido
+              key={i.producto_id}
+              item={i}
+              onPrecio={() => setEditandoPrecio(i)}
+              onCambiar={(delta) => setItems((a) => cambiarItem(a, i.producto_id, delta))}
+              onQuitar={() => setItems((a) => a.filter((x) => x.producto_id !== i.producto_id))}
+            />
           ))
         )}
       </div>
@@ -349,27 +241,15 @@ export default function Ventas() {
             </div>
           )}
 
-          <div>
-            <Opciones
-              etiqueta="Servicio"
-              valor={servicio}
-              opciones={[
-                { valor: "llevar", etiqueta: "Para llevar" },
-                { valor: "mesa", etiqueta: "Mesa" },
-              ]}
-              onCambiar={setServicio}
-            />
-            {servicio === "mesa" && (
-              <Campo
-                className="mt-2"
-                etiqueta="Número de mesa"
-                inputMode="numeric"
-                maxLength={4}
-                value={mesa}
-                onChange={(e) => setMesa(e.target.value.replace(/\D/g, ""))}
-              />
-            )}
-          </div>
+          <Opciones
+            etiqueta="Servicio"
+            valor="llevar"
+            opciones={[
+              { valor: "llevar", etiqueta: "Para llevar" },
+              { valor: "mesa", etiqueta: "Mesa" },
+            ]}
+            onCambiar={(v) => v === "mesa" && router.push("/mesas/?asignar=ventas")}
+          />
 
           <Campo
             etiqueta="Nota (opcional)"
@@ -385,44 +265,14 @@ export default function Ventas() {
             onChange={(e) => setEmpleadoId(e.target.value ? Number(e.target.value) : null)}
           >
             <option value="">Selecciona…</option>
-            {empleados.map((e) => (
+            {menu.empleados.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.nombre}
               </option>
             ))}
           </Selector>
 
-          <Opciones
-            etiqueta="Método de pago"
-            valor={metodoPago}
-            opciones={METODOS_PAGO}
-            onCambiar={(m) => {
-              setMetodoPago(m);
-              if (m !== "efectivo") setEfectivo("");
-            }}
-          />
-
-          {metodoPago === "efectivo" && (
-            <div>
-              <Campo
-                etiqueta="Paga con (opcional)"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={efectivo}
-                onChange={(e) => setEfectivo(e.target.value)}
-              />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <Chip activo={cambio === 0} onClick={() => setEfectivo(String(total))}>
-                  Exacto
-                </Chip>
-                {billetesPara(total).map((b) => (
-                  <Chip key={b} activo={recibido === b} onClick={() => setEfectivo(String(b))}>
-                    ${b}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-          )}
+          <Pago total={total} metodo={metodoPago} onMetodo={setMetodoPago} efectivo={efectivo} onEfectivo={setEfectivo} />
 
           <button onClick={limpiarPedido} className="w-full text-center text-xs font-semibold text-tinta-suave hover:text-salsa">
             Vaciar carrito
@@ -457,67 +307,7 @@ export default function Ventas() {
     <div className="lg:flex lg:gap-6">
       {/* Catálogo */}
       <section className="min-w-0 flex-1">
-        <div className="mb-4 flex flex-col gap-3">
-          <div className="relative">
-            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-tinta-suave" />
-            <input
-              type="search"
-              placeholder="Buscar producto…"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              className="h-11 w-full rounded-xl border border-borde bg-white pl-9 pr-3 text-sm outline-none focus:border-salsa focus:ring-2 focus:ring-salsa/20"
-            />
-          </div>
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
-            <Chip activo={filtroCategoria === null} onClick={() => setFiltroCategoria(null)}>
-              Todo
-            </Chip>
-            {categorias.map((c) => (
-              <Chip key={c.id} activo={filtroCategoria === c.id} onClick={() => setFiltroCategoria(c.id)}>
-                {c.nombre}
-              </Chip>
-            ))}
-          </div>
-        </div>
-
-        {visibles.length === 0 ? (
-          <Vacio>{productos.length === 0 ? "No hay productos activos. Agrégalos en Productos." : "Nada coincide con la búsqueda."}</Vacio>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-            {visibles.map((p) => {
-              const enCarrito = items.find((i) => i.producto_id === p.id)?.cantidad ?? 0;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => agregar(p)}
-                  className={`group relative overflow-hidden rounded-xl border bg-white text-left transition active:scale-[0.98] ${
-                    enCarrito ? "border-salsa ring-2 ring-salsa/20" : "border-borde hover:border-salsa/50"
-                  }`}
-                >
-                  <div className="aspect-[16/10] w-full bg-crema">
-                    {p.imagen_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.imagen_url} alt="" className="size-full object-cover" loading="lazy" />
-                    ) : (
-                      <div className="flex size-full items-center justify-center font-display text-4xl font-bold text-salsa/25">
-                        {p.nombre.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                  </div>
-                  <div className="p-2.5">
-                    <div className="line-clamp-2 text-sm font-semibold leading-tight">{p.nombre}</div>
-                    <div className="cifras mt-1 text-sm font-bold text-salsa">{dinero(p.precio)}</div>
-                  </div>
-                  {enCarrito > 0 && (
-                    <span className="cifras absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-salsa text-sm font-bold text-white shadow">
-                      {enCarrito}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <Catalogo menu={menu} enPedido={(id) => items.find((i) => i.producto_id === id)?.cantidad ?? 0} onElegir={agregar} />
       </section>
 
       {/* Carrito: columna fija en pantallas grandes */}
@@ -566,7 +356,7 @@ export default function Ventas() {
       >
         {pendiente && <div className="mb-3">{avisoPendiente}</div>}
         <dl className="space-y-2 text-sm">
-          <Renglon titulo="Servicio">{servicio === "mesa" ? `Mesa ${Number(mesa)}` : "Para llevar"}</Renglon>
+          <Renglon titulo="Servicio">Para llevar</Renglon>
           <Renglon titulo="Pago">{etiquetaPago(metodoPago)}</Renglon>
           {nota.trim() && <Renglon titulo="Nota">{nota.trim()}</Renglon>}
           <Renglon titulo={`Total · ${piezas} ${piezas === 1 ? "pieza" : "piezas"}`}>{dinero(total)}</Renglon>
@@ -582,76 +372,16 @@ export default function Ventas() {
         </dl>
       </Modal>
 
-      <Modal
-        abierto={!!editandoPrecio}
-        titulo={`Precio especial: ${editandoPrecio?.nombre ?? ""}`}
-        onCerrar={() => setEditandoPrecio(null)}
-        pie={
-          <>
-            <Boton variante="secundario" onClick={() => setEditandoPrecio(null)}>
-              Cancelar
-            </Boton>
-            <Boton onClick={guardarPrecio}>Guardar</Boton>
-          </>
-        }
-      >
-        <p className="mb-3 text-sm text-tinta-suave">
-          Solo cambia el precio en esta venta. El de catálogo es {dinero(editandoPrecio?.precio_catalogo)}.
-        </p>
-        <input
-          autoFocus
-          inputMode="decimal"
-          value={precioTexto}
-          onChange={(e) => setPrecioTexto(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && guardarPrecio()}
-          className="h-12 w-full rounded-lg border border-borde px-3 text-lg outline-none focus:border-salsa focus:ring-2 focus:ring-salsa/20"
+      {editandoPrecio && (
+        <ModalPrecio
+          item={editandoPrecio}
+          onCerrar={() => setEditandoPrecio(null)}
+          onGuardar={(precio) => {
+            setItems((a) => a.map((i) => (i.producto_id === editandoPrecio.producto_id ? { ...i, precio } : i)));
+            setEditandoPrecio(null);
+          }}
         />
-      </Modal>
-    </div>
-  );
-}
-
-function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
-        activo ? "border-salsa bg-salsa text-white" : "border-borde bg-white text-tinta-suave hover:text-tinta"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Opciones<T extends string>({
-  etiqueta,
-  valor,
-  opciones,
-  onCambiar,
-}: {
-  etiqueta: string;
-  valor: T;
-  opciones: { valor: T; etiqueta: string }[];
-  onCambiar: (valor: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={etiqueta}>
-      <span className="text-xs font-semibold text-tinta-suave">{etiqueta}</span>
-      <div className="mt-1 flex gap-1 rounded-lg bg-crema p-1">
-        {opciones.map((o) => (
-          <button
-            key={o.valor}
-            aria-pressed={valor === o.valor}
-            onClick={() => onCambiar(o.valor)}
-            className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
-              valor === o.valor ? "bg-white text-salsa shadow-sm" : "text-tinta-suave"
-            }`}
-          >
-            {o.etiqueta}
-          </button>
-        ))}
-      </div>
+      )}
     </div>
   );
 }

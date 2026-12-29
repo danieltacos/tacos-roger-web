@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -10,6 +10,8 @@ import { centavos } from "@/lib/cobro";
 import { useSesion } from "@/lib/sesion";
 import { etiquetaPago, etiquetaServicio, type VentaTicket } from "@/lib/types";
 import { BotonCancelarVenta } from "@/components/BotonCancelarVenta";
+import { useMesas } from "@/lib/usarCuentas";
+import { Linea, Papel, Producto, Seccion } from "@/components/Papel";
 import { Boton, Cargando, Vacio, useAvisos } from "@/components/ui";
 
 export default function PaginaTicket() {
@@ -83,19 +85,13 @@ function Contenido() {
 }
 
 function Ticket({ venta }: { venta: VentaTicket }) {
+  const mesas = useMesas();
   const total = Number(venta.total);
   const recibido = venta.efectivo_recibido === null ? null : Number(venta.efectivo_recibido);
   const piezas = venta.detalle_venta.reduce((s, d) => s + d.cantidad, 0);
 
   return (
-    <article className="relative overflow-hidden rounded-lg border border-borde bg-white px-5 py-6 font-mono text-sm print:rounded-none print:border-0 print:p-0">
-      {venta.cancelada && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="-rotate-[18deg] rounded border-4 border-salsa px-3 text-3xl font-black tracking-widest text-salsa opacity-70">
-            CANCELADA
-          </span>
-        </div>
-      )}
+    <Papel sello={venta.cancelada ? "CANCELADA" : undefined}>
 
       <h1 className="text-center text-lg font-black">TACOS EL ROGER</h1>
       <p className="text-center text-tinta-suave">Ticket de venta</p>
@@ -104,20 +100,19 @@ function Ticket({ venta }: { venta: VentaTicket }) {
         <Linea titulo="Folio">#{venta.id}</Linea>
         <Linea titulo="Fecha">{fechaLarga(diaDe(venta.fecha))}</Linea>
         <Linea titulo="Hora">{hora(venta.fecha)}</Linea>
-        {venta.servicio && <Linea titulo="Servicio">{etiquetaServicio(venta)}</Linea>}
+        {venta.servicio && <Linea titulo="Servicio">{etiquetaServicio(venta, mesas)}</Linea>}
         {venta.empleado && <Linea titulo="Atendió">{venta.empleado.nombre}</Linea>}
       </Seccion>
 
       <Seccion>
         {venta.detalle_venta.map((d) => (
-          <div key={d.id} className="flex gap-2">
-            <span className="w-7 shrink-0">{d.cantidad}</span>
-            <span className="min-w-0 flex-1 break-words">
-              {d.producto?.nombre ?? "Producto eliminado"}
-              <span className="block text-xs text-tinta-suave">{dinero(Number(d.subtotal) / d.cantidad)} c/u</span>
-            </span>
-            <span className="shrink-0">{dinero(d.subtotal)}</span>
-          </div>
+          <Producto
+            key={d.id}
+            cantidad={d.cantidad}
+            nombre={d.producto?.nombre ?? "Producto eliminado"}
+            precio={Number(d.subtotal) / d.cantidad}
+            importe={Number(d.subtotal)}
+          />
         ))}
         <p className="text-xs text-tinta-suave">
           {piezas} {piezas === 1 ? "pieza" : "piezas"}
@@ -149,19 +144,6 @@ function Ticket({ venta }: { venta: VentaTicket }) {
       <Seccion>
         <p className="text-center">¡Gracias por su preferencia!</p>
       </Seccion>
-    </article>
-  );
-}
-
-function Seccion({ children }: { children: ReactNode }) {
-  return <div className="mt-3 space-y-1 border-t border-dashed border-tinta-suave/50 pt-3">{children}</div>;
-}
-
-function Linea({ titulo, children }: { titulo: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <span className="shrink-0 text-tinta-suave">{titulo}</span>
-      <span className="min-w-0 break-words text-right">{children}</span>
-    </div>
+    </Papel>
   );
 }

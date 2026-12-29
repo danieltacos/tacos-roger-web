@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Armchair,
   BarChart3,
   ChefHat,
   House,
@@ -28,15 +29,16 @@ interface Destino {
   etiqueta: string;
   icono: LucideIcon;
   soloAdmin?: boolean;
-  principal?: boolean; // aparece en la barra inferior del celular
+  principal?: boolean | "cajero"; // aparece en la barra inferior del celular (caben 5 y "Más")
 }
 
 const DESTINOS: Destino[] = [
   { href: "/inicio/", etiqueta: "Inicio", icono: House, principal: true },
   { href: "/ventas/", etiqueta: "Ventas", icono: ShoppingCart, principal: true },
+  { href: "/mesas/", etiqueta: "Mesas", icono: Armchair, principal: true },
   { href: "/historial/", etiqueta: "Historial", icono: ReceiptText, principal: true },
   { href: "/reportes/", etiqueta: "Reportes", icono: BarChart3, soloAdmin: true, principal: true },
-  { href: "/insumos/", etiqueta: "Insumos", icono: Package, principal: true },
+  { href: "/insumos/", etiqueta: "Insumos", icono: Package, principal: "cajero" },
   { href: "/recetas/", etiqueta: "Recetas", icono: ChefHat, soloAdmin: true },
   { href: "/productos/", etiqueta: "Productos", icono: UtensilsCrossed, soloAdmin: true },
   { href: "/categorias/", etiqueta: "Categorías", icono: Tags, soloAdmin: true },
@@ -81,8 +83,9 @@ export default function LayoutApp({ children }: { children: ReactNode }) {
   }
 
   const visibles = DESTINOS.filter((d) => esAdmin || !d.soloAdmin);
-  const principales = visibles.filter((d) => d.principal);
-  const secundarios = visibles.filter((d) => !d.principal);
+  const enBarra = (d: Destino) => d.principal === true || (d.principal === "cajero" && !esAdmin);
+  const principales = visibles.filter(enBarra);
+  const secundarios = visibles.filter((d) => !enBarra(d));
   const activo = (href: string) => ruta?.startsWith(href.replace(/\/$/, ""));
 
   return (

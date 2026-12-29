@@ -55,6 +55,30 @@ export const METODOS_PAGO: { valor: MetodoPago; etiqueta: string }[] = [
 
 export const etiquetaPago = (v: string) => METODOS_PAGO.find((m) => m.valor === v)?.etiqueta ?? v;
 
+/** Tablas de supabase/06_cuentas_abiertas.sql */
+export interface Mesa {
+  id: number;
+  nombre: string;
+  max_cuentas: number; // 2 = se puede dividir
+}
+
+export interface Cuenta {
+  id: string;
+  mesa_id: number;
+  numero: number;
+  nota: string | null;
+  empleado_id: number;
+  abierta_en: string;
+  empleado: { nombre: string } | null;
+  cuenta_producto: {
+    id: number;
+    producto_id: number;
+    cantidad: number;
+    precio: number;
+    producto: { nombre: string } | null;
+  }[];
+}
+
 export type Servicio = "mesa" | "llevar";
 
 export interface ItemCarrito {
@@ -138,8 +162,9 @@ export interface VentaTicket extends Omit<VentaHistorial, "detalle_venta"> {
   detalle_venta: { id: number; cantidad: number; subtotal: number; producto: { nombre: string } | null }[];
 }
 
-export const etiquetaServicio = (v: { servicio: Servicio | null; mesa: number | null }) =>
-  v.servicio === "mesa" ? `Mesa ${v.mesa}` : "Para llevar";
+/** `mesas` puede ser null mientras carga: se ve el número en lugar del nombre. */
+export const etiquetaServicio = (v: { servicio: Servicio | null; mesa: number | null }, mesas: Mesa[] | null) =>
+  v.servicio === "mesa" ? (mesas?.find((m) => m.id === v.mesa)?.nombre ?? `Mesa ${v.mesa}`) : "Para llevar";
 
 export interface Movimiento {
   id: number;

@@ -3,16 +3,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  Armchair,
   BarChart3,
   ChevronRight,
   Package,
   ReceiptText,
   ShoppingCart,
+  TriangleAlert,
   UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
 import { mensajeError, supabase } from "@/lib/supabase";
-import { dinero, fechaLarga, hoy, numero, saludo } from "@/lib/formato";
+import { diaDe, dinero, fechaLarga, hoy, numero, saludo } from "@/lib/formato";
+import { deOtroDia } from "@/lib/cuentas";
+import { useMesas } from "@/lib/usarCuentas";
 import { useSesion } from "@/lib/sesion";
 import type { FilaReporteDia, FilaReporteProducto, VentaHistorial } from "@/lib/types";
 import { COLUMNAS_VENTA, FilaVenta } from "@/components/FilaVenta";
@@ -23,6 +27,7 @@ const MAX_ALERTAS = 4;
 
 const ACCESOS: { href: string; etiqueta: string; icono: LucideIcon; para?: "admin" | "cajero" }[] = [
   { href: "/ventas/", etiqueta: "Nueva venta", icono: ShoppingCart },
+  { href: "/mesas/", etiqueta: "Mesas", icono: Armchair },
   { href: "/historial/", etiqueta: "Historial", icono: ReceiptText, para: "cajero" },
   { href: "/insumos/", etiqueta: "Insumos", icono: Package },
   { href: "/productos/", etiqueta: "Productos", icono: UtensilsCrossed, para: "admin" },
@@ -50,6 +55,8 @@ interface Datos {
   resumen: Resumen | null;
   insumos: Existencia[] | null;
   ventas: VentaHistorial[] | null;
+  /** Cuentas de mesa que quedaron abiertas de otro día */
+  olvidadas: { id: string; mesa_id: number; numero: number; abierta_en: string }[];
 }
 
 async function pedirResumen(dia: string) {
@@ -86,7 +93,7 @@ export default function Inicio() {
       let ultimas = supabase.rpc("ventas_del_dia", { p_dia: dia }).select(COLUMNAS_VENTA);
       if (!esAdmin) ultimas = ultimas.eq("cancelada", false);
 
-      const [r, i, v] = await Promise.all([
+      const [r, i, v, c] = await Promise.all([
         esAdmin ? pedirResumen(dia) : null,
         supabase
           .from("insumo")
@@ -94,9 +101,10 @@ export default function Inicio() {
           .eq("activo", true)
           .order("nombre"),
         ultimas.order("id", { ascending: false }).limit(ULTIMAS),
+        supabase.from("cuenta").select("id, mesa_id, numero, abierta_en").eq("estado", "abierta").order("abierta_en"),
       ]);
       if (!vigente) return;
-      const error = r?.error ?? i.error ?? v.error;
+      const error = r?.error ?? i.error ?? v.error ?? c.error;
       if (error) avisar(mensajeError(error), "error");
       setDatos({
         resumen: r?.data ?? null,
@@ -107,6 +115,7 @@ export default function Inicio() {
             stock_minimo: Number(x.stock_minimo),
           })) ?? null,
         ventas: v.data as unknown as VentaHistorial[] | null,
+        olvidadas: (c.data ?? []).filter((x) => deOtroDia(x.abierta_en)),
       });
     })();
     return () => {
@@ -138,6 +147,8 @@ export default function Inicio() {
         ))}
       </div>
 
+      {!!datos?.olvidadas.length && <CuentasOlvidadas cuentas={datos.olvidadas} />}
+
       {!datos ? (
         <Cargando />
       ) : (
@@ -160,6 +171,27 @@ export default function Inicio() {
         </>
       )}
     </div>
+  );
+}
+
+function CuentasOlvidadas({ cuentas }: { cuentas: Datos["olvidadas"] }) {
+  const mesas = useMesas();
+  return (
+    <Link href="/mesas/" className="flex items-center gap-3 rounded-xl border-2 border-salsa bg-salsa-suave p-4">
+      <TriangleAlert size={22} className="shrink-0 text-salsa" />
+      <div className="min-w-0 flex-1 text-sm">
+        <div className="font-bold text-salsa-oscura">
+          {cuentas.length === 1 ? "Quedó una cuenta abierta de otro día" : `Quedaron ${cuentas.length} cuentas abiertas de otro día`}
+        </div>
+        {cuentas.map((c) => (
+          <div key={c.id}>
+            {mesas?.find((m) => m.id === c.mesa_id)?.nombre ?? "Mesa"}
+            {c.numero === 2 && ", cuenta 2"} · {fechaLarga(diaDe(c.abierta_en))}
+          </div>
+        ))}
+      </div>
+      <ChevronRight size={18} className="shrink-0 text-salsa" />
+    </Link>
   );
 }
 

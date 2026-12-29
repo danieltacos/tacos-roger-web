@@ -7,6 +7,7 @@ import {
   BarChart3,
   ChefHat,
   House,
+  Info,
   LogOut,
   Menu,
   Package,
@@ -40,12 +41,13 @@ const DESTINOS: Destino[] = [
   { href: "/categorias/", etiqueta: "Categorías", icono: Tags, soloAdmin: true },
   { href: "/empleados/", etiqueta: "Empleados", icono: Users, soloAdmin: true },
   { href: "/usuarios/", etiqueta: "Usuarios", icono: UserCog, soloAdmin: true },
+  { href: "/acerca/", etiqueta: "Acerca de", icono: Info },
 ];
 
 export default function LayoutApp({ children }: { children: ReactNode }) {
   const router = useRouter();
   const ruta = usePathname();
-  const { cargando, sesion, perfil, esAdmin, salir } = useSesion();
+  const { cargando, sesion, perfil, fallo, esAdmin, salir } = useSesion();
   const [menuAbierto, setMenuAbierto] = useState(false);
 
   useEffect(() => {
@@ -53,6 +55,17 @@ export default function LayoutApp({ children }: { children: ReactNode }) {
   }, [cargando, sesion, router]);
 
   if (cargando || !sesion) return <Cargando />;
+
+  if (fallo) {
+    return (
+      <div className="mx-auto max-w-md p-6 text-center text-sm text-tinta-suave">
+        No se pudo cargar tu perfil. Revisa tu internet e intenta de nuevo.
+        <button className="mt-4 block w-full font-semibold text-salsa" onClick={() => window.location.reload()}>
+          Reintentar
+        </button>
+      </div>
+    );
+  }
 
   if (!perfil) {
     return (

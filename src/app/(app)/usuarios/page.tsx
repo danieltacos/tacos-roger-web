@@ -53,8 +53,8 @@ function Contenido() {
         subtitulo="Quién puede entrar a la app. Las cuentas se crean en Supabase → Authentication → Users."
       />
       <div className="mb-4 rounded-xl bg-white p-4 text-sm text-tinta-suave ring-1 ring-borde">
-        <b className="text-tinta">Administrador:</b> todo. <b className="text-tinta">Cajero:</b> vender, ver insumos y
-        registrar compras.
+        <b className="text-tinta">Administrador:</b> todo. <b className="text-tinta">Cajero:</b> vender, ver las ventas de
+        hoy y sus tickets, ver insumos y registrar compras.
       </div>
       {cargando ? (
         <Cargando />

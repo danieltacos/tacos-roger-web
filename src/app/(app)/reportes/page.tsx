@@ -152,8 +152,8 @@ function ContenidoReportes() {
         </div>
         {rango === "personalizado" && (
           <div className="flex gap-2">
-            <Campo type="date" etiqueta="Desde" value={desdeP} max={hastaP} onChange={(e) => setDesdeP(e.target.value)} />
-            <Campo type="date" etiqueta="Hasta" value={hastaP} min={desdeP} onChange={(e) => setHastaP(e.target.value)} />
+            <Campo type="date" etiqueta="Desde" value={desdeP} max={hastaP} onChange={(e) => e.target.value && setDesdeP(e.target.value)} />
+            <Campo type="date" etiqueta="Hasta" value={hastaP} min={desdeP} onChange={(e) => e.target.value && setHastaP(e.target.value)} />
           </div>
         )}
       </div>

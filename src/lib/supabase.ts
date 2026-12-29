@@ -29,5 +29,9 @@ export function mensajeError(error: unknown): string {
   }
   if (e.code === "42501") return "No tienes permiso para hacer esto.";
   if (e.code === "PGRST202") return "La base de datos no está actualizada: falta correr un SQL de la carpeta supabase.";
+  // Chrome, Safari y Firefox (en ese orden) cuando no hay conexión
+  if (/failed to fetch|load failed|networkerror/i.test(e.message ?? "")) {
+    return "Sin conexión. Revisa tu internet e intenta de nuevo.";
+  }
   return e.message ?? String(error);
 }

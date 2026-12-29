@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { mensajeError, supabase } from "@/lib/supabase";
+import { leerMonto } from "@/lib/cobro";
 import { leerCostos, type Costos } from "@/lib/costos";
 import { dinero, numero } from "@/lib/formato";
 import type { Insumo, LineaReceta, Producto } from "@/lib/types";
@@ -16,6 +17,9 @@ export default function Recetas() {
     </SoloAdmin>
   );
 }
+
+// La base guarda 2 decimales: 0.004 quedaría en 0 sin avisar
+const CANTIDAD_INVALIDA = "Escribe una cantidad de 0.01 o más, hasta 2 decimales";
 
 interface LineaConProducto extends LineaReceta {
   producto_id: number;
@@ -71,9 +75,9 @@ function Contenido() {
 
   async function agregar(e: FormEvent) {
     e.preventDefault();
-    const cantidad = Number(nuevaCantidad.replace(",", "."));
+    const cantidad = leerMonto(nuevaCantidad);
     if (!seleccionado || !nuevoInsumo) return avisar("Elige un insumo", "error");
-    if (!Number.isFinite(cantidad) || cantidad <= 0) return avisar("La cantidad debe ser mayor que cero", "error");
+    if (!cantidad) return avisar(CANTIDAD_INVALIDA, "error");
     const { error } = await supabase
       .from("producto_insumo")
       .upsert({ producto_id: seleccionado, insumo_id: Number(nuevoInsumo), cantidad_usada: cantidad });
@@ -83,9 +87,13 @@ function Contenido() {
     cargar();
   }
 
-  async function cambiarCantidad(l: LineaConProducto, texto: string) {
-    const cantidad = Number(texto.replace(",", "."));
-    if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad === Number(l.cantidad_usada)) return;
+  async function cambiarCantidad(l: LineaConProducto, campo: HTMLInputElement) {
+    const cantidad = leerMonto(campo.value);
+    if (cantidad === Number(l.cantidad_usada)) return;
+    if (!cantidad) {
+      campo.value = String(l.cantidad_usada); // que no parezca guardado
+      return avisar(CANTIDAD_INVALIDA, "error");
+    }
     const { error } = await supabase
       .from("producto_insumo")
       .update({ cantidad_usada: cantidad })
@@ -174,7 +182,7 @@ function Contenido() {
                     <input
                       defaultValue={String(l.cantidad_usada)}
                       inputMode="decimal"
-                      onBlur={(e) => cambiarCantidad(l, e.target.value)}
+                      onBlur={(e) => cambiarCantidad(l, e.target)}
                       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                       aria-label={`Cantidad de ${l.insumo?.nombre}`}
                       className="cifras h-8 w-20 rounded-md border border-borde px-2 text-right text-sm outline-none focus:border-salsa"

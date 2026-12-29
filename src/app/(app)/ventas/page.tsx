@@ -189,9 +189,9 @@ export default function Ventas() {
   }
 
   function guardarPrecio() {
-    const valor = Number(precioTexto.replace(",", "."));
-    if (!editandoPrecio || !Number.isFinite(valor) || valor < 0) {
-      avisar("Escribe un precio válido", "error");
+    const valor = leerMonto(precioTexto); // null si está vacío: no se toma como $0
+    if (!editandoPrecio || valor === null || Number.isNaN(valor)) {
+      avisar("Escribe un precio válido (hasta 2 decimales)", "error");
       return;
     }
     setItems((a) => a.map((i) => (i.producto_id === editandoPrecio.producto_id ? { ...i, precio: valor } : i)));

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { mensajeError, supabase } from "@/lib/supabase";
 import { useSesion } from "@/lib/sesion";
 import { Boton, Campo } from "@/components/ui";
 
@@ -26,7 +26,7 @@ export default function Login() {
     setEnviando(false);
     if (error) {
       setError(
-        error.message === "Invalid login credentials" ? "Correo o contraseña incorrectos" : error.message,
+        error.message === "Invalid login credentials" ? "Correo o contraseña incorrectos" : mensajeError(error),
       );
       return;
     }

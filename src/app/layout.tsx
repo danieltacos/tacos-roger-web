@@ -7,6 +7,8 @@ import { MODO_DEMO } from "@/lib/supabase";
 export const metadata: Metadata = {
   title: "Tacos el Roger",
   description: "Ventas, inventario y reportes de la taquería",
+  // Nombre bajo el ícono en iPhone (Android lo toma de manifest.ts)
+  appleWebApp: { title: "El Roger" },
 };
 
 export const viewport: Viewport = {

@@ -28,7 +28,7 @@ base de datos de Supabase** (no se pierde nada de lo que ya hay).
 - **Ventas** (todos): catálogo con fotos, filtro por categoría y búsqueda, carrito que sobrevive a una recarga, precio especial por venta, empleado y método de pago.
 - **Historial** (todos): ventas de hoy y ticket imprimible de cada una. Admin además ve todas las fechas, el total del día y las canceladas, y puede cancelar.
 - **Insumos** (todos): buscador, los bajos primero, qué productos usan cada insumo y registrar compras con nota. Admin además ve y cambia costos, ajusta el inventario con motivo, ve los movimientos y agrega/edita/desactiva.
-- **Reportes** (admin): hoy / 7 días / 30 días / mes / fechas a elegir; vendido, ganancia, número de ventas, ticket promedio; gráfica; por día y productos más vendidos.
+- **Reportes** (admin): hoy / 7 días / 30 días / mes / fechas a elegir; vendido, ganancia, número de ventas, ticket promedio; gráfica; mejor día; totales por método de pago y por categoría; por día y productos más vendidos. No cuenta canceladas.
 - **Detalle del día** (admin): cada venta con su hora, empleado, productos y método de pago; total por método; cancelar venta.
 - **Recetas** (admin): insumos por producto, con costo y margen.
 - **Productos** (admin): agrupados por categoría, con su receta en el mismo formulario.

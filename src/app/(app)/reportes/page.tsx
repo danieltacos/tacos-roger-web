@@ -2,12 +2,19 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Trophy } from "lucide-react";
 import { mensajeError, supabase } from "@/lib/supabase";
 import { dinero, diaSemanaCorto, fechaCorta, fechaLarga, hoy, inicioDeMes, numero, sumarDias } from "@/lib/formato";
-import type { FilaReporteDia, FilaReporteProducto } from "@/lib/types";
+import {
+  etiquetaPago,
+  type FilaReporteCategoria,
+  type FilaReporteDia,
+  type FilaReporteMetodo,
+  type FilaReporteProducto,
+} from "@/lib/types";
 import { SoloAdmin } from "@/components/SoloAdmin";
 import { Campo, Cargando, Encabezado, Tarjeta, Vacio, useAvisos } from "@/components/ui";
+import { Desglose, type Parte } from "./Desglose";
 
 type Rango = "hoy" | "7" | "30" | "mes" | "personalizado";
 
@@ -54,21 +61,41 @@ function ContenidoReportes() {
   const [dias, setDias] = useState<FilaReporteDia[]>([]);
   const [productos, setProductos] = useState<FilaReporteProducto[]>([]);
 
+  const [metodos, setMetodos] = useState<Parte[] | null>(null);
+  const [categorias, setCategorias] = useState<Parte[] | null>(null);
+
   const [desde, hasta] = calcularRango(rango, desdeP, hastaP);
 
   useEffect(() => {
     let vigente = true;
     (async () => {
       setCargando(true);
-      const [d, p] = await Promise.all([
-        supabase.rpc("reporte_ventas_por_dia", { p_desde: desde, p_hasta: hasta }),
-        supabase.rpc("reporte_productos", { p_desde: desde, p_hasta: hasta }),
+      const periodo = { p_desde: desde, p_hasta: hasta };
+      const [d, p, m, c] = await Promise.all([
+        supabase.rpc("reporte_ventas_por_dia", periodo),
+        supabase.rpc("reporte_productos", periodo),
+        supabase.rpc("reporte_metodos_pago", periodo),
+        supabase.rpc("reporte_categorias", periodo),
       ]);
       if (!vigente) return;
-      const error = d.error ?? p.error;
+      const error = d.error ?? p.error ?? m.error ?? c.error;
       if (error) avisar(mensajeError(error), "error");
       setDias(((d.data ?? []) as FilaReporteDia[]).map((f) => ({ ...f, total: +f.total, costo: +f.costo, ganancia: +f.ganancia, num_ventas: +f.num_ventas })));
       setProductos(((p.data ?? []) as FilaReporteProducto[]).map((f) => ({ ...f, cantidad: +f.cantidad, importe: +f.importe })));
+      setMetodos(
+        (m.data as FilaReporteMetodo[] | null)?.map((f) => ({
+          etiqueta: etiquetaPago(f.metodo_pago),
+          detalle: `${numero(f.num_ventas, 0)} ${+f.num_ventas === 1 ? "venta" : "ventas"}`,
+          importe: +f.total,
+        })) ?? null,
+      );
+      setCategorias(
+        (c.data as FilaReporteCategoria[] | null)?.map((f) => ({
+          etiqueta: f.nombre,
+          detalle: `${numero(f.cantidad, 0)} ${+f.cantidad === 1 ? "pieza" : "piezas"}`,
+          importe: +f.importe,
+        })) ?? null,
+      );
       setCargando(false);
     })();
     return () => {
@@ -82,6 +109,9 @@ function ContenidoReportes() {
     const ventas = dias.reduce((s, d) => s + d.num_ventas, 0);
     return { total, costo, ganancia: total - costo, ventas, ticket: ventas ? total / ventas : 0 };
   }, [dias]);
+
+  // Vienen del más reciente al más antiguo: si hay empate, queda el más reciente
+  const mejorDia = dias.reduce<FilaReporteDia | null>((mejor, d) => (mejor && mejor.total >= d.total ? mejor : d), null);
 
   // Para la gráfica: todos los días del rango, aunque no haya ventas (máx. 31 barras)
   const serie = useMemo(() => {
@@ -180,6 +210,41 @@ function ContenidoReportes() {
                 ))}
               </div>
             </Tarjeta>
+          )}
+
+          {desde !== hasta && mejorDia && (
+            <Link
+              href={`/reportes/dia/?fecha=${mejorDia.dia}`}
+              className="mb-5 flex items-center gap-3 rounded-xl border border-borde bg-white p-4 transition hover:bg-crema"
+            >
+              <Trophy size={22} className="shrink-0 text-maiz" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-tinta-suave">Mejor día</div>
+                <div className="font-semibold">{fechaLarga(mejorDia.dia)}</div>
+                <div className="text-xs text-tinta-suave">
+                  {mejorDia.num_ventas} {mejorDia.num_ventas === 1 ? "venta" : "ventas"}
+                </div>
+              </div>
+              <div className="cifras font-bold">{dinero(mejorDia.total)}</div>
+              <ChevronRight size={16} className="shrink-0 text-tinta-suave" />
+            </Link>
+          )}
+
+          {dias.length > 0 && (
+            <div className="mb-5 grid items-start gap-3 md:grid-cols-2">
+              <Desglose
+                titulo="Por método de pago"
+                partes={metodos}
+                total={resumen.total}
+                siNoCuadra="Pudo entrar una venta mientras cargaba: recarga la página."
+              />
+              <Desglose
+                titulo="Por categoría"
+                partes={categorias}
+                total={resumen.total}
+                siNoCuadra="Pudo entrar una venta mientras cargaba (recarga la página) o hay ventas viejas sin sus productos."
+              />
+            </div>
           )}
 
           <div className="mb-3 flex gap-4 border-b border-borde">

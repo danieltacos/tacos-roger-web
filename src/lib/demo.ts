@@ -193,6 +193,36 @@ function reporteProductos(filas: VentaDemo[]) {
   );
 }
 
+function reporteMetodosPago(filas: VentaDemo[]) {
+  const metodos = [...new Set(filas.map((v) => v.metodo_pago))];
+  return json(
+    metodos
+      .map((metodo_pago) => {
+        const suyas = filas.filter((v) => v.metodo_pago === metodo_pago);
+        return { metodo_pago, num_ventas: suyas.length, total: suyas.reduce((s, v) => s + v.total, 0) };
+      })
+      .sort((a, b) => b.total - a.total),
+  );
+}
+
+function reporteCategorias(filas: VentaDemo[]) {
+  const detalle = filas.flatMap((v) => v.detalle_venta);
+  return json(
+    categorias
+      .map((c) => {
+        const suyos = detalle.filter((d) => productos.find((p) => p.id === d.producto_id)?.categoria_id === c.id);
+        return {
+          categoria_id: c.id,
+          nombre: c.nombre,
+          cantidad: suyos.reduce((s, d) => s + d.cantidad, 0),
+          importe: suyos.reduce((s, d) => s + d.subtotal, 0),
+        };
+      })
+      .filter((c) => c.cantidad > 0)
+      .sort((a, b) => b.importe - a.importe),
+  );
+}
+
 function moverInsumo(insumo_id: number, cambio: number, nota: string | null, venta_id: number | null = null) {
   const insumo = insumos.find((i) => i.id === insumo_id)!;
   insumo.stock_actual = centavos(insumo.stock_actual + cambio);
@@ -421,6 +451,10 @@ export async function fetchDemo(entrada: RequestInfo | URL, init?: RequestInit):
       return reporteVentasPorDia(enRango());
     case "reporte_productos":
       return reporteProductos(enRango());
+    case "reporte_metodos_pago":
+      return reporteMetodosPago(enRango());
+    case "reporte_categorias":
+      return reporteCategorias(enRango());
   }
 
   const tabla = ruta.replace("/rest/v1/", "");

@@ -88,6 +88,21 @@ export interface FilaReporteProducto {
   importe: number;
 }
 
+/** Respuesta de reporte_metodos_pago (supabase/03_unificar_apps.sql) */
+export interface FilaReporteMetodo {
+  metodo_pago: string;
+  num_ventas: number;
+  total: number;
+}
+
+/** Respuesta de reporte_categorias (supabase/03_unificar_apps.sql) */
+export interface FilaReporteCategoria {
+  categoria_id: number;
+  nombre: string;
+  cantidad: number;
+  importe: number;
+}
+
 export interface VentaConDetalle {
   id: number;
   fecha: string;

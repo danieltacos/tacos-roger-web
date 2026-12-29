@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CheckCircle2, CircleDashed, Minus, Plus, WifiOff } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, CircleDashed, Minus, Pencil, Plus, WifiOff } from "lucide-react";
 import { mensajeError } from "@/lib/supabase";
 import { centavos, nuevoPedidoId } from "@/lib/cobro";
 import { dinero } from "@/lib/formato";
@@ -36,10 +36,10 @@ import { Catalogo } from "@/components/Catalogo";
 import { ControlesDemo } from "@/components/ControlesDemo";
 import { LineaPedido, ModalPrecio } from "@/components/LineaPedido";
 import { Boton, BotonIcono, Campo, Selector, Tarjeta, Vacio, useAvisos } from "@/components/ui";
-import { ModalCambiarMesa, ModalCancelar, ModalDividir, ModalQuitar } from "./Modales";
+import { ModalCambiarMesa, ModalCancelar, ModalDividir, ModalNota, ModalQuitar } from "./Modales";
 import { ModalCobro } from "./ModalCobro";
 
-type Abierto = "cobro" | "dividir" | "mesa" | "cancelar" | { quitar: Grupo } | { precio: ItemCarrito } | null;
+type Abierto = "cobro" | "nota" | "dividir" | "mesa" | "cancelar" | { quitar: Grupo } | { precio: ItemCarrito } | null;
 
 /** Una cuenta de mesa: lo que falta guardar (de este celular) y lo ya guardado (de todos). */
 export function PantallaCuenta({
@@ -216,6 +216,8 @@ export function PantallaCuenta({
         if (data.estado !== "vacia") return avisar("Producto quitado");
         avisar("La cuenta quedó vacía y se cerró");
         return router.push("/mesas/");
+      case "cambiar_nota_cuenta":
+        return avisar(e.args.p_nota ? "Nota guardada" : "Nota borrada");
       case "pasar_productos":
         return avisar("Productos pasados a la otra cuenta");
       case "juntar_cuentas":
@@ -339,7 +341,6 @@ export function PantallaCuenta({
 
   const cerrada = !nueva && !cuenta;
   const bloqueado = enviando || !!pendiente;
-  const notaGuardada = cuenta?.nota ?? "";
 
   return (
     <div className="mx-auto max-w-6xl pb-32 lg:pb-0">
@@ -444,7 +445,7 @@ export function PantallaCuenta({
                 <Boton
                   className="mt-3 w-full"
                   onClick={() => {
-                    sumarABorrador(adelantada.id, items, borrador.nota);
+                    sumarABorrador(adelantada.id, items, borrador.nota, adelantada.nota);
                     guardarBorrador(clave, BORRADOR_VACIO);
                     setBorrador(BORRADOR_VACIO);
                     router.replace(`/mesas/cuenta/?id=${adelantada.id}`);
@@ -474,13 +475,16 @@ export function PantallaCuenta({
                         onQuitar={() => editar((a) => a.filter((x) => x.producto_id !== i.producto_id))}
                       />
                     ))}
-                    <Campo
-                      etiqueta="Nota de la cuenta (opcional)"
-                      placeholder="Sin cebolla, salsa aparte…"
-                      maxLength={140}
-                      value={borrador.nota ?? notaGuardada}
-                      onChange={(e) => setBorrador((b) => ({ ...b, nota: e.target.value }))}
-                    />
+                    {/* En una cuenta abierta la nota se edita abajo; aquí solo si vino de otra pantalla */}
+                    {(nueva || borrador.nota !== null) && (
+                      <Campo
+                        etiqueta="Nota de la cuenta (opcional)"
+                        placeholder="Sin cebolla, salsa aparte…"
+                        maxLength={140}
+                        value={borrador.nota ?? ""}
+                        onChange={(e) => setBorrador((b) => ({ ...b, nota: e.target.value }))}
+                      />
+                    )}
                   </div>
                 )}
                 {nueva && (
@@ -532,7 +536,21 @@ export function PantallaCuenta({
                       </BotonIcono>
                     </div>
                   ))}
-                  {cuenta.nota && <p className="break-words px-3 py-2.5 text-sm"><b>Nota:</b> {cuenta.nota}</p>}
+                  <button
+                    onClick={() => setAbierto("nota")}
+                    className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left text-sm transition active:bg-crema"
+                  >
+                    <span className="min-w-0 flex-1 break-words">
+                      {cuenta.nota ? (
+                        <>
+                          <b>Nota:</b> {cuenta.nota}
+                        </>
+                      ) : (
+                        <span className="text-tinta-suave">Agregar nota</span>
+                      )}
+                    </span>
+                    <Pencil size={16} className="shrink-0 text-tinta-suave" />
+                  </button>
                 </Tarjeta>
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
@@ -614,6 +632,20 @@ export function PantallaCuenta({
           enviando={enviando}
           onCerrar={cerrar}
           onCobrar={cobrar}
+        />
+      )}
+      {abierto === "nota" && cuenta && (
+        <ModalNota
+          nota={cuenta.nota ?? ""}
+          enviando={enviando}
+          onCerrar={cerrar}
+          onGuardar={(nota) =>
+            enviar({
+              fn: "cambiar_nota_cuenta",
+              args: { p_operacion: nuevoPedidoId(), p_cuenta_id: cuenta.id, p_nota: nota },
+              titulo: nota ? "guardar la nota" : "borrar la nota",
+            })
+          }
         />
       )}
       {abierto === "dividir" && cuenta && (

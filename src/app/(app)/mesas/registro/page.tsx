@@ -17,7 +17,7 @@ const COLUMNAS =
 interface Anotacion {
   id: number;
   cuenta_id: string;
-  accion: "abrir" | "agregar" | "quitar" | "pasar" | "juntar" | "cambiar_mesa" | "cancelar" | "vacia" | "cobrar";
+  accion: "abrir" | "agregar" | "quitar" | "pasar" | "juntar" | "cambiar_mesa" | "nota" | "cancelar" | "vacia" | "cobrar";
   producto: string | null;
   cantidad: number | null;
   precio: number | null;
@@ -38,6 +38,7 @@ const ACCIONES: Record<Anotacion["accion"], string> = {
   pasar: "Pasó",
   juntar: "Juntó las cuentas",
   cambiar_mesa: "Cambió de mesa",
+  nota: "Cambió la nota",
   cancelar: "Canceló la cuenta",
   vacia: "La cuenta quedó vacía",
   cobrar: "Cobró",

@@ -121,8 +121,8 @@ export function guardarBorrador(clave: string, b: Borrador) {
   }
 }
 
-/** Suma unos productos a lo que falta guardar en otra cuenta. */
-export function sumarABorrador(clave: string, items: ItemCarrito[], nota: string | null) {
+/** Suma unos productos a lo que falta guardar en otra cuenta. Si ya hay nota, se conserva y se le agrega la nueva. */
+export function sumarABorrador(clave: string, items: ItemCarrito[], nota: string | null, notaGuardada: string | null = null) {
   const b = leerBorrador(clave);
   const juntos = [...b.items];
   for (const i of items) {
@@ -130,8 +130,10 @@ export function sumarABorrador(clave: string, items: ItemCarrito[], nota: string
     if (n < 0) juntos.push(i);
     else juntos[n] = { ...juntos[n], cantidad: juntos[n].cantidad + i.cantidad };
   }
-  guardarBorrador(clave, { ...b, items: juntos, nota: b.nota ?? (nota?.trim() ? nota : null) });
+  guardarBorrador(clave, { ...b, items: juntos, nota: nota?.trim() ? unirNotas(b.nota ?? notaGuardada, nota) : b.nota });
 }
+
+const unirNotas = (a: string | null, b: string) => (a?.trim() ? `${a.trim()} / ${b.trim()}` : b.trim()).slice(0, 140);
 
 /** Último empleado que se eligió en este celular, para no pedirlo cada vez. */
 export function leerEmpleado(): number | null {

@@ -62,9 +62,9 @@ function Mesas() {
   const { cuentas, error, ahora, recargar } = useCuentas();
 
   /** Lleva a la cuenta; si vienen productos de otra parte, se los deja por guardar. */
-  function entrar(clave: string, ruta: string) {
+  function entrar(clave: string, ruta: string, nota: string | null = null) {
     if (porAsignar && origen) {
-      sumarABorrador(clave, porAsignar.items, porAsignar.nota);
+      sumarABorrador(clave, porAsignar.items, porAsignar.nota, nota);
       if (origen === "ventas") localStorage.removeItem(CLAVE_CARRITO);
       else guardarBorrador(origen, BORRADOR_VACIO);
     }
@@ -145,7 +145,7 @@ function TarjetaMesa({
   mesa: Mesa;
   cuentas: Cuenta[];
   ahora: number;
-  onEntrar: (clave: string, ruta: string) => void;
+  onEntrar: (clave: string, ruta: string, nota?: string | null) => void;
 }) {
   if (cuentas.length === 0) {
     const clave = claveNueva(mesa.id, 1);
@@ -177,7 +177,7 @@ function TarjetaMesa({
         {cuentas.map((c) => (
           <button
             key={c.id}
-            onClick={() => onEntrar(c.id, `/mesas/cuenta/?id=${c.id}`)}
+            onClick={() => onEntrar(c.id, `/mesas/cuenta/?id=${c.id}`, c.nota)}
             className={`flex w-full items-center gap-3 px-4 py-3 text-left transition active:bg-crema ${varias ? "min-h-16" : "min-h-20"}`}
           >
             <span className="min-w-0 flex-1">

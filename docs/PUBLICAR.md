@@ -1,4 +1,4 @@
-# Cómo publicar la versión 4.1.1
+# Cómo publicar la versión 4.2.0
 
 Sigue los pasos **en este orden** y no pases al siguiente si una comprobación no sale como dice aquí.
 
@@ -8,14 +8,16 @@ Sigue los pasos **en este orden** y no pases al siguiente si una comprobación n
 | 1 | Respaldo | Supabase |
 | 2 | `03_unificar_apps.sql` | Supabase |
 | 3 | `04_permisos_cajero.sql` | Supabase |
-| 4 | Publicar la web | Netlify |
-| 5 | Venta de prueba y cancelarla | La app |
-| 6 | `05_costos_y_reportes.sql` | Supabase |
+| 4 | `06_cuentas_abiertas.sql` | Supabase |
+| 5 | Publicar la web | Netlify |
+| 6 | Ventas de prueba y cancelarlas | La app |
+| 7 | `05_costos_y_reportes.sql` | Supabase |
 
 - Hazlo con el **negocio cerrado** y sin cobros a medias en ningún celular.
 - Cada SQL se aplica completo o no se aplica. Si marca `lock timeout`, no cambió nada: vuelve a darle Run.
-- **Por qué el 05 va al final:** la web anterior lee los costos directamente. Si lo corres antes de
-  publicar, sus pantallas Insumos y Recetas dejan de abrir.
+- **Los números no van en orden a propósito:** el 06 va **antes** de publicar, porque la web nueva lo necesita para las
+  mesas. El 05 va **al final**: la web anterior lee los costos directamente, y si lo corres antes de publicar, sus pantallas
+  Insumos y Recetas dejan de abrir.
 - Si algo falla, ve a [Cómo revertir](#cómo-revertir).
 
 Para correr un SQL: abre el archivo en GitHub (rama `unificar-apps`, carpeta `supabase/`), cópialo **completo**,
@@ -115,64 +117,98 @@ order by tablename;
 Con la **web actual** (todavía la anterior), como admin: cobra un producto barato, búscalo en Reportes → el día de hoy
 y cancélalo. Si las dos cosas funcionan, sigue.
 
-## 4. Publicar en Netlify
+## 4. SQL 06
 
-Usa la opción que corresponda a tu sitio. Si en **Deploys** dice que está conectado a GitHub, es la B; si siempre has
-arrastrado la carpeta, es la A.
+Corre `supabase/06_cuentas_abiertas.sql`. Agrega las mesas y sus cuentas; no toca nada de lo que ya existe.
 
-**A. Arrastrando la carpeta**
+**Comprueba** que salga `9`, `true` y `Ventana, Refri, Puerta negra, Puerta blanca`:
 
-1. Revisa que exista `.env.local` con tu URL y tu clave **publishable** (`sb_publishable_…`). Nunca pongas la `secret`
-   ni la `service_role`: todo lo que está en la web lo puede leer cualquiera.
-2. Genera la web:
+```sql
+select
+  (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in
+    ('abrir_cuenta', 'agregar_a_cuenta', 'quitar_de_cuenta', 'cambiar_nota_cuenta', 'pasar_productos',
+     'juntar_cuentas', 'cambiar_mesa', 'cancelar_cuenta', 'cobrar_cuenta')) as funciones,
+  (select count(*) = 5 and bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace
+    and relname in ('mesa', 'cuenta', 'cuenta_producto', 'cuenta_registro', 'cuenta_operacion')) as tablas_protegidas,
+  (select string_agg(nombre, ', ' order by id) from public.mesa) as mesas;
+```
+
+Abre otra vez Ventas en la web actual: debe cargar como siempre.
+
+## 5. Publicar en Netlify
+
+1. Revisa que en la carpeta del proyecto exista `.env.local` con tu URL y tu clave **publishable**
+   (`sb_publishable_…`). Nunca pongas la `secret` ni la `service_role`: todo lo que está en la web lo puede leer cualquiera.
+2. Genera la web. Debe terminar sin errores:
 
    ```bash
    npm run build
    ```
 
-3. Netlify → **Deploys** → arrastra la carpeta **`out/`** completa.
-4. Cuando todo funcione, une `unificar-apps` a `main` en GitHub para que quede igual que lo publicado.
-
-**B. Con GitHub conectado**
-
-1. Une `unificar-apps` a `main` con un pull request y **Create a merge commit**. Eso publica solo.
-2. Los commits de esta rama dicen `[skip netlify]` para no publicar por accidente. Si ese texto queda en el último
-   commit de `main` (por ejemplo, con *Squash*), Netlify no publica: usa **Trigger deploy** en Deploys.
+3. Netlify → tu sitio → **Deploys** → arrastra ahí la carpeta **`out/`** completa (la carpeta, no lo que tiene dentro).
+   Al terminar de subir queda publicada; el nuevo deploy dice **Published**.
 
 **Comprueba**
 
 - Cierra y vuelve a abrir la web en **todos** los celulares.
-- **Más → Acerca de** dice **Versión 4.1.1**. Si no, sigues viendo la anterior: recarga.
+- **Más → Acerca de** dice **Versión 4.2.0**. Si no, sigues viendo la anterior: recarga.
 - No aparece la franja amarilla de "MODO DEMO".
-- Inicio, Ventas, Historial, Reportes e Insumos abren sin avisos rojos.
+- Inicio, Ventas, Mesas, Historial, Reportes e Insumos abren sin avisos rojos. En Mesas, las 4 dicen **Libre**.
 
-## 5. Venta de prueba y cancelarla
+Cuando termines el paso 7, une `unificar-apps` a `main` en GitHub para que quede igual que lo publicado. Eso no publica nada.
 
-Como **admin**, con un producto que tenga receta:
+<details>
+<summary>Si algún día conectas Netlify con GitHub</summary>
 
-1. En Insumos, anota el stock de un insumo que use ese producto.
-2. En Ventas, cóbralo en efectivo con "Paga con" mayor al total. El cambio debe ser correcto y la venta dar un folio.
-3. En Insumos, el stock bajó lo que dice la receta.
-4. Abre su ticket desde Historial: producto, total, pago y cambio correctos.
-5. En ese ticket, **Cancelar venta** → **Sí, cancelar venta**. Debe decir CANCELADA.
-6. El stock regresó al número que anotaste, y Reportes → Hoy ya no cuenta esa venta.
+Agrega en Netlify las dos variables de `.env.example`, con `npm run build` como comando y `out` como carpeta. Desde
+entonces, cada cambio en `main` se publica solo. Los commits de esta rama dicen `[skip netlify]`: si ese texto queda en
+el último commit de `main`, Netlify no publica y hay que usar **Trigger deploy**.
 
-**Comprueba** en la base. Debe ser tu venta, con `cancelada = true`, `con_identificador = true` y `descuadre = 0`:
+</details>
+
+## 6. Ventas de prueba y cancelarlas
+
+Como **admin**. Usa un producto que tenga receta y, antes de empezar, anota en Insumos el stock de un insumo que use.
+
+**A. Una para llevar**
+
+1. En Ventas, agrega el producto y cóbralo en efectivo con "Paga con" mayor al total.
+2. El cambio es correcto y da un folio. En **Ver ticket** dice "Para llevar".
+
+**B. Una mesa dividida**
+
+1. En **Mesas → Puerta negra**, agrega el producto 3 veces y toca **Guardar**.
+2. Abre Mesas en **otro celular**: en unos segundos aparece ocupada, con el mismo total.
+3. Toca la nota, escribe "prueba" y guárdala.
+4. **Dividir**: pasa 1 a la cuenta 2. Arriba se ven las dos cuentas con su total.
+5. Todavía no hay venta: en Insumos, el stock solo bajó por la venta A.
+6. Entra a la **cuenta 2** y cóbrala. El ticket dice "Puerta negra".
+7. Entra a la **cuenta 1**, quita 1 producto y luego **Cancelar cuenta**. Puerta negra vuelve a estar **Libre**.
+8. En **Mesas → Registro** se ve lo que se quitó y la cuenta cancelada, con tu nombre y la hora.
+
+**C. Cancelar las dos ventas**
+
+1. En Historial, abre cada uno de los dos tickets y toca **Cancelar venta** → **Sí, cancelar venta**.
+2. El stock regresó al número que anotaste, y Reportes → Hoy no cuenta ninguna de las dos.
+
+**Comprueba** en la base. Deben salir tus 2 ventas (`mesa` y `llevar`), con `cancelada = true`,
+`con_identificador = true`, `descuadre = 0` y `cuentas_abiertas = 0`:
 
 ```sql
-select v.id, v.total, v.cancelada, v.pedido_id is not null as con_identificador,
+select v.id, v.servicio, v.total, v.cancelada, v.pedido_id is not null as con_identificador,
        (select count(*) from (
           select insumo_id from public.movimiento_inventario m where m.venta_id = v.id
           group by insumo_id having sum(case when tipo = 'entrada' then cantidad else -cantidad end) <> 0
-        ) x) as descuadre
+        ) x) as descuadre,
+       (select count(*) from public.cuenta where estado = 'abierta') as cuentas_abiertas
 from public.venta v
 order by v.id desc
-limit 1;
+limit 2;
 ```
 
-## 6. SQL 05
+## 7. SQL 05
 
-Solo si los pasos 4 y 5 salieron bien. Corre `supabase/05_costos_y_reportes.sql`.
+Solo si los pasos 5 y 6 salieron bien. Corre `supabase/05_costos_y_reportes.sql`.
 
 **Comprueba** que salga `false`, `true`, `true`, `true`:
 
@@ -188,32 +224,36 @@ select
 En la app:
 
 - **Admin:** Insumos y Recetas muestran costos; Reportes muestra datos; movimientos abre.
-- **Cajero:** puede cobrar, ver Historial de hoy y registrar una compra; no ve costos, Reportes ni movimientos.
-- Cancela como admin la venta que hayas hecho como cajero. Si registraste una compra de prueba, corrige el stock con
+- **Cajero:** puede cobrar para llevar, abrir y cobrar una mesa, ver Historial de hoy y registrar una compra. No ve
+  costos, Reportes, movimientos ni el registro de mesas, y no puede cancelar cuentas.
+- Cancela como admin las ventas que hayas hecho como cajero. Si registraste una compra de prueba, corrige el stock con
   **Ajustar**, motivo "Prueba".
 
-Listo. Si algún día vuelves a correr 01, 02 o 03, corre después 04 y 05 otra vez.
+Listo. Si algún día vuelves a correr 01, 02 o 03, corre después 04 y 05 otra vez. El 06 no hace falta repetirlo.
 
 ---
 
 ## Cómo revertir
 
-Se deshace **al revés de como se instaló**. Ninguna reversión borra ventas, compras ni movimientos.
+El orden es **05 → Netlify → 06 → 04 → 03**. Ninguna reversión borra ventas, compras ni movimientos.
 Empieza en el renglón de hasta dónde llegaste y sigue hacia abajo:
 
 | Orden | Llegaste a… | Haz esto | Comprueba |
 |---|---|---|---|
-| 1 | Paso 6 | Corre `supabase/05_revertir.sql` | Insumos muestra costos como admin |
-| 2 | Paso 4 o 5 | Netlify → **Deploys** → el que anotaste → **Publish deploy**. Recarga todos los celulares | Ya no existe "Acerca de"; cobra y cancela una venta |
-| 3 | Paso 3 | Corre `supabase/04_revertir.sql` | La consulta del paso 3 da `limitada = false` |
-| 4 | Paso 2 | Corre `supabase/03_revertir.sql` | La web sigue cobrando |
+| 1 | Paso 7 | Corre `supabase/05_revertir.sql` | Insumos muestra costos como admin |
+| 2 | Paso 5 o 6 | **Primero cobra o cancela todas las cuentas abiertas** en Mesas. Después, Netlify → **Deploys** → el que anotaste → **Publish deploy**. Recarga todos los celulares | Ya no existe "Mesas"; cobra y cancela una venta |
+| 3 | Paso 4 | Corre `supabase/06_revertir.sql` | La consulta del paso 4 da `0` funciones |
+| 4 | Paso 3 | Corre `supabase/04_revertir.sql` | La consulta del paso 3 da `limitada = false` |
+| 5 | Paso 2 | Corre `supabase/03_revertir.sql` | La web sigue cobrando |
 
 - **Detente en cuanto se resuelva.** Si el problema es solo del 05, basta el renglón 1. Si es de la web nueva, bastan el 1
-  y el 2: el 03 y el 04 no estorban a la web anterior.
-- **Nunca corras `03_revertir.sql` con la web nueva publicada o abierta en un celular:** no podría cobrar.
-- **Antes de regresar Netlify**, revisa que ningún celular diga "Se cortó la conexión al cobrar". Si lo dice, reintenta
-  ahí primero: solo la web nueva sabe si esa venta ya quedó.
-- Con GitHub conectado, usa **Stop auto publishing** en Deploys para que otro cambio no publique de nuevo la versión nueva.
+  y el 2: el 03, el 04 y el 06 no estorban a la web anterior.
+- **Las cuentas abiertas solo se ven en la web nueva.** Si `06_revertir.sql` dice "Hay cuentas abiertas", no cambió nada:
+  vuelve a publicar la web nueva, cóbralas o cancélalas, y repite desde el renglón 2.
+- **Nunca corras `06_revertir.sql` ni `03_revertir.sql` con la web nueva publicada o abierta en un celular:** no podría
+  cobrar.
+- **Antes de regresar Netlify**, revisa que ningún celular diga "Se cortó la conexión" ni "Falta reintentar". Si lo dice,
+  reintenta ahí primero: solo la web nueva sabe si eso ya quedó.
 - **No copies el respaldo encima de las tablas:** perderías las ventas hechas después. Sirve para consultar o comparar.
 
 ## Semanas después

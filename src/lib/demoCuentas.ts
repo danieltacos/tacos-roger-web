@@ -118,6 +118,12 @@ export function crearCuentasDemo({ productos, empleados, json, cobrar }: Depende
     cuentas.push({ id, mesa_id, numero, estado: "abierta", empleado_id, nota, abierta_en: cuando() });
     anotar(id, "abrir", detalle);
   }
+  function ponerNota(c: CuentaDemo, texto: string | null) {
+    const nueva = texto?.trim() || null;
+    if (nueva === c.nota) return;
+    anotar(c.id, "nota", `Antes: ${c.nota ?? "(sin nota)"}. Ahora: ${nueva ?? "(sin nota)"}`);
+    c.nota = nueva;
+  }
   function juntar(origen: CuentaDemo, destino: CuentaDemo) {
     for (const r of de(origen.id)) r.cuenta_id = destino.id;
     destino.nota = [destino.nota, origen.nota].filter(Boolean).join(" / ").slice(0, 140) || null;
@@ -143,7 +149,12 @@ export function crearCuentasDemo({ productos, empleados, json, cobrar }: Depende
     agregar_a_cuenta(a) {
       const c = abiertaDe(a.p_cuenta_id);
       meter(c.id, a.p_items);
-      if (a.p_nota !== null) c.nota = a.p_nota || null;
+      if (a.p_nota !== null) ponerNota(c, a.p_nota);
+      return c.id;
+    },
+    cambiar_nota_cuenta(a) {
+      const c = abiertaDe(a.p_cuenta_id);
+      ponerNota(c, a.p_nota);
       return c.id;
     },
     quitar_de_cuenta(a) {

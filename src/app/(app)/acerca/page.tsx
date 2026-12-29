@@ -1,4 +1,5 @@
 import {
+  Armchair,
   BarChart3,
   Code,
   FolderGit2,
@@ -15,6 +16,7 @@ import { Encabezado, Tarjeta } from "@/components/ui";
 
 const FUNCIONES: [LucideIcon, string][] = [
   [ShoppingCart, "Toma de pedidos y cobro con cálculo de cambio"],
+  [Armchair, "Cuentas abiertas por mesa, para dividir, juntar y cobrar al final"],
   [ReceiptText, "Historial de ventas con ticket y cancelación"],
   [Package, "Inventario de insumos con descuento automático"],
   [UtensilsCrossed, "Menú con precios, fotos y recetas"],

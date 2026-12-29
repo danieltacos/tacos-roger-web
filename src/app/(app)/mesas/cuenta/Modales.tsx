@@ -213,3 +213,49 @@ export function ModalCancelar({
     </Modal>
   );
 }
+
+/** Cambiar o borrar la nota de la cuenta. */
+export function ModalNota({
+  nota,
+  enviando,
+  onCerrar,
+  onGuardar,
+}: {
+  nota: string;
+  enviando: boolean;
+  onCerrar: () => void;
+  onGuardar: (nota: string | null) => void;
+}) {
+  const [texto, setTexto] = useState(nota);
+  const igual = texto.trim() === nota;
+  const guardar = () => (igual ? onCerrar() : onGuardar(texto.trim() || null));
+  return (
+    <Modal
+      abierto
+      titulo="Nota de la cuenta"
+      onCerrar={onCerrar}
+      pie={
+        <>
+          {nota && (
+            <Boton variante="peligro" tamano="grande" disabled={enviando} onClick={() => onGuardar(null)}>
+              Borrar
+            </Boton>
+          )}
+          <Boton tamano="grande" className="flex-1" disabled={enviando || igual} onClick={guardar}>
+            {enviando ? "Guardando…" : "Guardar nota"}
+          </Boton>
+        </>
+      }
+    >
+      <Campo
+        aria-label="Nota"
+        placeholder="Sin cebolla, salsa aparte…"
+        autoFocus
+        maxLength={140}
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && !enviando && guardar()}
+      />
+    </Modal>
+  );
+}

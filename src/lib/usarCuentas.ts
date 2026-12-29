@@ -51,6 +51,18 @@ export function useCuentas() {
 }
 
 let mesasLeidas: Mesa[] | null = null;
+let lectura: Promise<Mesa[] | null> | null = null;
+
+/** Una sola petición, aunque la pidan a la vez muchos renglones del historial. */
+function leerMesas(): Promise<Mesa[] | null> {
+  lectura ??= (async () => {
+    const { data } = await supabase.from("mesa").select("id, nombre, max_cuentas").order("id");
+    lectura = null; // si falló, la próxima pantalla lo vuelve a intentar
+    if (data?.length) mesasLeidas = data as Mesa[];
+    return mesasLeidas;
+  })();
+  return lectura;
+}
 
 /** Las mesas casi nunca cambian: se leen una vez por visita. null = todavía no. */
 export function useMesas(): Mesa[] | null {
@@ -58,15 +70,7 @@ export function useMesas(): Mesa[] | null {
   useEffect(() => {
     if (mesasLeidas) return;
     let vigente = true;
-    supabase
-      .from("mesa")
-      .select("id, nombre, max_cuentas")
-      .order("id")
-      .then(({ data }) => {
-        if (!data) return;
-        mesasLeidas = data as Mesa[];
-        if (vigente) setMesas(mesasLeidas);
-      });
+    leerMesas().then((m) => vigente && setMesas(m));
     return () => {
       vigente = false;
     };

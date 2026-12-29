@@ -34,6 +34,10 @@ base de datos de Supabase** (no se pierde nada de lo que ya hay).
 - **Productos** (admin): agrupados por categoría, con su receta en el mismo formulario.
 - **Productos, Categorías, Empleados** (admin): alta, edición, activar/desactivar y borrado seguro.
 - **Usuarios** (admin): cambiar roles.
+- **Acerca de** (todos): qué hace la app, versión publicada y créditos del proyecto escolar.
+
+El **cajero** cobra, ve las ventas de hoy y sus tickets, ve insumos y registra compras. No ve totales, costos,
+ganancias, reportes ni ventas canceladas, y no puede cancelar.
 
 ## Estructura
 
@@ -45,12 +49,15 @@ supabase/
   04_permisos_cajero.sql ← el cajero solo lee las ventas de hoy no canceladas
   05_costos_y_reportes.sql ← solo admin ve costos, movimientos y reportes (correr DESPUÉS de publicar la web nueva)
   03_revertir.sql  04_revertir.sql  05_revertir.sql ← para deshacer cada una
+docs/PUBLICAR.md      ← pasos para publicar y para revertir
+public/               ← íconos de la app instalada
 src/
   app/
+    manifest.ts       ← datos para instalarla en el celular
     login/            ← inicio de sesión
     (app)/            ← todo lo que requiere sesión (menú lateral / barra inferior)
       inicio/  ventas/  historial/  historial/ticket/  reportes/  reportes/dia/  insumos/  recetas/
-      productos/  categorias/  empleados/  usuarios/
+      productos/  categorias/  empleados/  usuarios/  acerca/
   components/         ← botones, campos, modales, avisos
   lib/                ← cliente de Supabase, sesión, tipos, formatos de fecha y dinero
 ```
@@ -88,6 +95,8 @@ conexión al cobrar, escribe `sin internet` en la nota del pedido. El demo solo 
 
 ### 3. Publicar en Netlify
 
+> **Para pasar a la versión 4.1** (SQL 03, 04 y 05) sigue [docs/PUBLICAR.md](docs/PUBLICAR.md): el orden importa.
+
 ```bash
 npm run build                # genera la carpeta out/
 ```
@@ -103,6 +112,15 @@ Supabase → SQL Editor → pega `supabase/02_seguridad.sql` → **Run**.
 ⚠️ Después de esto la app de Flutter deja de funcionar (no tiene login). Quita las políticas
 abiertas de la v1: solo usuarios con sesión leen datos, solo admin modifica catálogos, y las
 ventas e inventario solo cambian a través de las funciones SQL.
+
+### 5. Instalarla en el celular
+
+Con la web ya publicada (necesita `https`):
+
+- **Android (Chrome):** menú ⋮ → **Agregar a la pantalla principal** → **Instalar**.
+- **iPhone (Safari):** Compartir → **Agregar a inicio**.
+
+Se abre a pantalla completa con su ícono. Sigue necesitando internet: no hay modo sin conexión.
 
 ## Notas
 

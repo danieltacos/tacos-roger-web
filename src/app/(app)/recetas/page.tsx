@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { mensajeError, supabase } from "@/lib/supabase";
+import { leerCostos, type Costos } from "@/lib/costos";
 import { dinero, numero } from "@/lib/formato";
 import type { Insumo, LineaReceta, Producto } from "@/lib/types";
 import { SoloAdmin } from "@/components/SoloAdmin";
@@ -25,22 +26,25 @@ function Contenido() {
   const [cargando, setCargando] = useState(true);
   const [productos, setProductos] = useState<Producto[]>([]);
   const [insumos, setInsumos] = useState<Insumo[]>([]);
+  const [costos, setCostos] = useState<Costos>(new Map());
   const [lineas, setLineas] = useState<LineaConProducto[]>([]);
   const [seleccionado, setSeleccionado] = useState<number | null>(null);
   const [nuevoInsumo, setNuevoInsumo] = useState("");
   const [nuevaCantidad, setNuevaCantidad] = useState("");
 
   const cargar = useCallback(async () => {
-    const [p, i, r] = await Promise.all([
+    const [p, i, r, c] = await Promise.all([
       supabase.from("producto").select("id, nombre, precio, activo, categoria_id, imagen_url").order("nombre"),
-      supabase.from("insumo").select("id, nombre, unidad_medida, costo_unitario, activo, stock_actual, stock_minimo").order("nombre"),
-      supabase.from("producto_insumo").select("producto_id, insumo_id, cantidad_usada, insumo(nombre, unidad_medida, costo_unitario)"),
+      supabase.from("insumo").select("id, nombre, unidad_medida, activo, stock_actual, stock_minimo").order("nombre"),
+      supabase.from("producto_insumo").select("producto_id, insumo_id, cantidad_usada, insumo(nombre, unidad_medida)"),
+      leerCostos(),
     ]);
-    const error = p.error ?? i.error ?? r.error;
+    const error = p.error ?? i.error ?? r.error ?? c.error;
     if (error) avisar(mensajeError(error), "error");
     setProductos((p.data ?? []) as Producto[]);
     setInsumos((i.data ?? []) as Insumo[]);
     setLineas((r.data ?? []) as unknown as LineaConProducto[]);
+    setCostos(c.costos ?? new Map());
     setCargando(false);
   }, [avisar]);
 
@@ -52,12 +56,12 @@ function Contenido() {
     const m = new Map<number, { costo: number; lineas: number }>();
     for (const l of lineas) {
       const actual = m.get(l.producto_id) ?? { costo: 0, lineas: 0 };
-      actual.costo += Number(l.cantidad_usada) * Number(l.insumo?.costo_unitario ?? 0);
+      actual.costo += Number(l.cantidad_usada) * (costos.get(l.insumo_id) ?? 0);
       actual.lineas += 1;
       m.set(l.producto_id, actual);
     }
     return m;
-  }, [lineas]);
+  }, [lineas, costos]);
 
   const producto = productos.find((p) => p.id === seleccionado) ?? null;
   const receta = lineas.filter((l) => l.producto_id === seleccionado);
@@ -177,7 +181,7 @@ function Contenido() {
                     />
                     <span className="w-8 text-xs text-tinta-suave">{l.insumo?.unidad_medida}</span>
                     <span className="cifras w-16 text-right text-xs text-tinta-suave">
-                      {dinero(Number(l.cantidad_usada) * Number(l.insumo?.costo_unitario ?? 0))}
+                      {dinero(Number(l.cantidad_usada) * (costos.get(l.insumo_id) ?? 0))}
                     </span>
                     <BotonIcono etiqueta="Quitar" onClick={() => quitar(l)} className="hover:text-salsa">
                       <Trash2 size={15} />

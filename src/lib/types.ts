@@ -23,13 +23,13 @@ export interface Producto {
   categoria?: { nombre: string } | null;
 }
 
+/** El costo va aparte (src/lib/costos.ts) porque solo lo ve el administrador. */
 export interface Insumo {
   id: number;
   nombre: string;
   unidad_medida: string;
   stock_actual: number;
   stock_minimo: number;
-  costo_unitario: number;
   activo: boolean;
 }
 
@@ -42,7 +42,7 @@ export interface Empleado {
 export interface LineaReceta {
   insumo_id: number;
   cantidad_usada: number;
-  insumo: { nombre: string; unidad_medida: string; costo_unitario: number } | null;
+  insumo: { nombre: string; unidad_medida: string } | null;
 }
 
 export type MetodoPago = "efectivo" | "tarjeta" | "transferencia";

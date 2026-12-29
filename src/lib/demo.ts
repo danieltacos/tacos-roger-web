@@ -1,3 +1,4 @@
+import { centavos } from "./cobro";
 import { diaDe, hoy } from "./formato";
 
 /**
@@ -15,10 +16,10 @@ const productos = [
   { id: 2, nombre: "Taco de adobada", precio: 17, categoria_id: 2 },
   { id: 3, nombre: "Quesadilla", precio: 25, categoria_id: 2 },
   { id: 4, nombre: "Refresco 355 ml", precio: 25, categoria_id: 1 },
-].map((p) => ({ ...p, imagen_url: null, activo: true, categoria: { nombre: p.categoria_id === 1 ? "Bebidas" : "Tacos" } }));
+].map((p) => ({ ...p, imagen_url: null, activo: true }));
 const empleados = [
-  { id: 1, nombre: "Empleado de prueba 1", activo: true },
-  { id: 2, nombre: "Empleado de prueba 2", activo: true },
+  { id: 1, nombre: "Empleado de prueba 1", rol: "Taquero", activo: true },
+  { id: 2, nombre: "Empleado de prueba 2", rol: "Mesero", activo: true },
 ];
 // Uno en negativo, uno en cero, uno que se acaba pronto y uno de sobra
 const insumos = [
@@ -34,6 +35,15 @@ const recetas = [
   { producto_id: 2, insumo_id: 4, cantidad_usada: 0.05 },
   { producto_id: 3, insumo_id: 3, cantidad_usada: 0.04 },
 ];
+const movimientos: {
+  id: number;
+  insumo_id: number;
+  tipo: "entrada" | "salida";
+  cantidad: number;
+  fecha: string;
+  nota: string | null;
+  venta_id: number | null;
+}[] = [];
 const perfiles = [
   { id: "00000000-0000-4000-8000-000000000001", email: "admin@demo.mx", nombre: "Admin de prueba", rol: "admin" },
   { id: "00000000-0000-4000-8000-000000000002", email: "cajero@demo.mx", nombre: "Cajero de prueba", rol: "cajero" },
@@ -51,6 +61,7 @@ interface VentaDemo {
   nota: string | null;
   efectivo_recibido: number | null;
   pedido_id: string | null;
+  empleado_id: number;
   empleado: { nombre: string };
   detalle_venta: { id: number; cantidad: number; subtotal: number; producto: { nombre: string }; producto_id: number }[];
 }
@@ -70,6 +81,7 @@ function agregarVenta(items: CuerpoCobro["p_items"], datos: Partial<VentaDemo>):
     nota: null,
     efectivo_recibido: null,
     pedido_id: null,
+    empleado_id: 1,
     empleado: { nombre: empleados[0].nombre },
     detalle_venta: items.map((i, n) => ({
       id: n + 1,
@@ -108,7 +120,7 @@ agregarVenta([{ producto_id: 2, cantidad: 3, precio: 17 }], { fecha: haceMinutos
 
 const json = (datos: unknown, status = 200) =>
   new Response(JSON.stringify(datos), { status, headers: { "Content-Type": "application/json" } });
-const rechazar = (message: string) => json({ code: "P0001", message, details: null, hint: null }, 400);
+const rechazar = (message: string, code = "P0001") => json({ code, message, details: null, hint: null }, 400);
 
 function iniciarSesion(email: string) {
   // Un correo con "cajero" entra como cajero; cualquier otro, como admin
@@ -147,10 +159,6 @@ function esAdmin(init?: RequestInit): boolean {
 const ventasLegibles = (admin: boolean) =>
   admin ? ventas : ventas.filter((v) => !v.cancelada && diaDe(v.fecha) === hoy());
 
-function enRango(filas: VentaDemo[], desde: string, hasta: string) {
-  return filas.filter((v) => !v.cancelada && diaDe(v.fecha) >= desde && diaDe(v.fecha) <= hasta);
-}
-
 function reporteVentasPorDia(filas: VentaDemo[]) {
   const costoDe = (producto: number) =>
     recetas
@@ -185,12 +193,50 @@ function reporteProductos(filas: VentaDemo[]) {
   );
 }
 
-function moverStock(items: { producto_id: number; cantidad: number }[], signo: 1 | -1) {
-  for (const i of items)
-    for (const r of recetas.filter((x) => x.producto_id === i.producto_id)) {
-      const insumo = insumos.find((x) => x.id === r.insumo_id)!;
-      insumo.stock_actual = Math.round((insumo.stock_actual + signo * r.cantidad_usada * i.cantidad) * 100) / 100;
-    }
+function moverInsumo(insumo_id: number, cambio: number, nota: string | null, venta_id: number | null = null) {
+  const insumo = insumos.find((i) => i.id === insumo_id)!;
+  insumo.stock_actual = centavos(insumo.stock_actual + cambio);
+  movimientos.push({
+    id: movimientos.length + 1,
+    insumo_id,
+    tipo: cambio > 0 ? "entrada" : "salida",
+    cantidad: centavos(Math.abs(cambio)),
+    fecha: new Date().toISOString(),
+    nota,
+    venta_id,
+  });
+}
+
+/** signo -1: descuenta una venta; 1: la regresa al cancelarla */
+function moverStock(venta: VentaDemo, signo: 1 | -1) {
+  const uso = new Map<number, number>();
+  for (const d of venta.detalle_venta)
+    for (const r of recetas.filter((x) => x.producto_id === d.producto_id))
+      uso.set(r.insumo_id, (uso.get(r.insumo_id) ?? 0) + r.cantidad_usada * d.cantidad);
+  for (const [id, cantidad] of uso)
+    moverInsumo(id, signo * centavos(cantidad), signo === 1 ? "Cancelación de venta" : null, venta.id);
+}
+
+/** Mismas reglas que registrar_entrada en supabase/05_costos_y_reportes.sql */
+function registrarEntrada(
+  c: { p_insumo_id: number; p_cantidad: number; p_costo_unitario: number | null; p_nota: string | null },
+  admin: boolean,
+) {
+  if (c.p_costo_unitario !== null && !admin) return rechazar("Solo un administrador puede cambiar el costo");
+  if (!(c.p_cantidad > 0)) return rechazar("La cantidad debe ser mayor que cero");
+  if (c.p_costo_unitario !== null) insumos.find((i) => i.id === c.p_insumo_id)!.costo_unitario = c.p_costo_unitario;
+  moverInsumo(c.p_insumo_id, c.p_cantidad, c.p_nota ? `Compra: ${c.p_nota}` : "Compra");
+  return json(null);
+}
+
+/** Mismas reglas que ajustar_inventario en supabase/03_unificar_apps.sql */
+function ajustarInventario(c: { p_insumo_id: number; p_stock_nuevo: number; p_motivo: string }, admin: boolean) {
+  if (!admin) return rechazar("Solo un administrador puede ajustar el inventario");
+  if (!(c.p_stock_nuevo >= 0)) return rechazar("La cantidad contada debe ser cero o mayor");
+  if (!c.p_motivo.trim()) return rechazar("Escribe el motivo del ajuste");
+  const diferencia = centavos(c.p_stock_nuevo - insumos.find((i) => i.id === c.p_insumo_id)!.stock_actual);
+  if (diferencia !== 0) moverInsumo(c.p_insumo_id, diferencia, `Ajuste: ${c.p_motivo.trim()}`);
+  return json(diferencia);
 }
 
 function cancelarVenta(id: number) {
@@ -198,21 +244,121 @@ function cancelarVenta(id: number) {
   if (!venta || venta.cancelada) return rechazar("La venta no existe o ya estaba cancelada");
   venta.cancelada = true;
   venta.cancelada_en = new Date().toISOString();
-  moverStock(venta.detalle_venta, 1);
+  moverStock(venta, 1);
   return json(null);
 }
 
-/** Filtros de la URL que usan el historial y el ticket (id, cancelada, orden y límite) */
-function filtrarVentas(filas: VentaDemo[], filtros: URLSearchParams) {
-  const id = filtros.get("id");
-  const lista = filas.filter(
-    (v) =>
-      (!id?.startsWith("eq.") || v.id === Number(id.slice(3))) &&
-      (!id?.startsWith("lt.") || v.id < Number(id.slice(3))) &&
-      (filtros.get("cancelada") !== "eq.false" || !v.cancelada),
-  );
-  if (filtros.get("order") === "id.desc") lista.reverse();
-  return json(lista.slice(0, Number(filtros.get("limit") ?? 1000)));
+type Fila = Record<string, unknown>;
+
+/** Aplica los filtros de la URL que usa la web: columna=eq|lt|in, order y limit */
+function filtrar<T extends object>(filas: T[], params: URLSearchParams): T[] {
+  let lista = [...filas];
+  for (const [columna, valor] of params) {
+    if (["select", "order", "limit", "columns", "on_conflict"].includes(columna)) continue;
+    const punto = valor.indexOf(".");
+    const op = valor.slice(0, punto);
+    const v = valor.slice(punto + 1);
+    lista = lista.filter((f) => {
+      const dato = (f as Fila)[columna];
+      if (op === "lt") return Number(dato) < Number(v);
+      if (op === "in") return v.slice(1, -1).split(",").includes(String(dato));
+      return String(dato) === v;
+    });
+  }
+  const orden = params.get("order")?.split(".");
+  if (orden) {
+    const signo = orden[1] === "desc" ? -1 : 1;
+    const de = (f: T) => (f as Fila)[orden[0]];
+    lista.sort((a, b) => {
+      const [x, y] = [de(a), de(b)];
+      return signo * (typeof x === "number" ? x - Number(y) : String(x).localeCompare(String(y), "es"));
+    });
+  }
+  return lista.slice(0, Number(params.get("limit") ?? 1000));
+}
+
+/** Tablas que el administrador puede editar desde la web */
+const editables: Record<string, Fila[]> = {
+  categoria: categorias,
+  producto: productos,
+  insumo: insumos,
+  producto_insumo: recetas,
+  empleado: empleados,
+};
+const obligatorios: Record<string, string[]> = {
+  categoria: ["nombre"],
+  producto: ["nombre", "precio", "categoria_id"],
+  insumo: ["nombre", "unidad_medida"],
+  producto_insumo: ["producto_id", "insumo_id", "cantidad_usada"],
+  empleado: ["nombre", "rol"],
+};
+
+/** ¿Otra tabla usa este registro? (en la base, la llave foránea impide borrarlo) */
+function enUso(tabla: string, id: unknown): boolean {
+  if (tabla === "categoria") return productos.some((p) => p.categoria_id === id);
+  if (tabla === "empleado") return ventas.some((v) => v.empleado_id === id);
+  if (tabla === "insumo") return recetas.some((r) => r.insumo_id === id) || movimientos.some((m) => m.insumo_id === id);
+  if (tabla === "producto")
+    return (
+      recetas.some((r) => r.producto_id === id) || ventas.some((v) => v.detalle_venta.some((d) => d.producto_id === id))
+    );
+  return false;
+}
+
+function escribir(tabla: string, metodo: string, cuerpo: Fila | Fila[], params: URLSearchParams, admin: boolean) {
+  const filas = editables[tabla];
+  if (metodo === "POST") {
+    if (!admin) return rechazar("new row violates row-level security policy", "42501");
+    const nuevas = [cuerpo].flat();
+    for (const n of nuevas) {
+      const falta = obligatorios[tabla].find((c) => n[c] === undefined || n[c] === null);
+      if (falta) return rechazar(`null value in column "${falta}" of relation "${tabla}" violates not-null constraint`, "23502");
+    }
+    const guardadas = nuevas.map((n) => {
+      const igual =
+        tabla === "producto_insumo" && filas.find((f) => f.producto_id === n.producto_id && f.insumo_id === n.insumo_id);
+      if (igual) return Object.assign(igual, n);
+      const id = Math.max(0, ...filas.map((f) => Number(f.id))) + 1;
+      const fila = tabla === "producto_insumo" ? n : { id, activo: true, ...n };
+      filas.push(fila);
+      return fila;
+    });
+    return json(guardadas[0], 201); // la web solo pide de vuelta una fila (.single())
+  }
+  // Como en la base: a un cajero no le marca error, pero no cambia nada
+  const elegidas = admin ? filtrar(filas, params) : [];
+  if (metodo === "DELETE") {
+    if (elegidas.some((f) => enUso(tabla, f.id))) return rechazar("violates foreign key constraint", "23503");
+    for (const f of elegidas) filas.splice(filas.indexOf(f), 1);
+  } else {
+    for (const f of elegidas) Object.assign(f, cuerpo);
+  }
+  return json([]);
+}
+
+/** Lo que devuelve cada tabla, con sus relaciones y con los límites de las migraciones 04 y 05 */
+function leer(tabla: string, admin: boolean): object[] {
+  const sinCosto = insumos.map((i) => ({ ...i, costo_unitario: undefined }));
+  switch (tabla) {
+    case "venta":
+      return ventasLegibles(admin);
+    case "producto":
+      return productos.map((p) => ({ ...p, categoria: categorias.find((c) => c.id === p.categoria_id) ?? null }));
+    case "insumo":
+      return sinCosto;
+    case "producto_insumo":
+      return recetas.map((r) => ({
+        ...r,
+        insumo: sinCosto.find((i) => i.id === r.insumo_id),
+        producto: productos.find((p) => p.id === r.producto_id),
+      }));
+    case "movimiento_inventario":
+      return admin ? movimientos : [];
+    case "perfil":
+      return perfiles;
+    default:
+      return editables[tabla] ?? [];
+  }
 }
 
 /** Mismas reglas principales que cobrar_venta en supabase/03_unificar_apps.sql */
@@ -229,7 +375,6 @@ function cobrarVenta(c: CuerpoCobro) {
   if (c.p_efectivo_recibido !== null && c.p_efectivo_recibido < total)
     return rechazar("El efectivo recibido no alcanza para cubrir el total");
 
-  moverStock(c.p_items, -1);
   const venta = agregarVenta(c.p_items, {
     metodo_pago: c.p_metodo_pago,
     servicio: c.p_servicio,
@@ -237,8 +382,10 @@ function cobrarVenta(c: CuerpoCobro) {
     nota: c.p_nota,
     efectivo_recibido: c.p_efectivo_recibido,
     pedido_id: c.p_pedido_id,
+    empleado_id: c.p_empleado_id,
     empleado: { nombre: empleados.find((e) => e.id === c.p_empleado_id)?.nombre ?? "" },
   });
+  moverStock(venta, -1);
   // Para probar una falla de conexión: la venta se registra, pero la respuesta nunca llega
   if (c.p_nota?.toLowerCase().includes("sin internet")) throw new TypeError("Failed to fetch");
   return respuesta(venta, false);
@@ -249,31 +396,39 @@ export async function fetchDemo(entrada: RequestInfo | URL, init?: RequestInit):
   const metodo = init?.method ?? "GET";
   const cuerpo = typeof init?.body === "string" ? JSON.parse(init.body) : {};
   const ruta = url.pathname;
-  const legibles = ventasLegibles(esAdmin(init));
+  const admin = esAdmin(init);
 
   if (ruta === "/auth/v1/token") return iniciarSesion(cuerpo.email ?? "");
   if (ruta === "/auth/v1/logout") return new Response(null, { status: 204 });
-  if (ruta === "/rest/v1/rpc/cobrar_venta") return cobrarVenta(cuerpo);
-  if (ruta === "/rest/v1/rpc/cancelar_venta") 
-    return esAdmin(init) ? cancelarVenta(cuerpo.p_venta_id) : rechazar("Solo un administrador puede cancelar ventas");
-  if (ruta === "/rest/v1/rpc/ventas_del_dia")
-    return filtrarVentas(legibles.filter((v) => diaDe(v.fecha) === cuerpo.p_dia), url.searchParams);
-  if (ruta === "/rest/v1/venta" && metodo === "GET") return filtrarVentas(legibles, url.searchParams);
-  if (ruta === "/rest/v1/rpc/reporte_ventas_por_dia")
-    return reporteVentasPorDia(enRango(legibles, cuerpo.p_desde, cuerpo.p_hasta));
-  if (ruta === "/rest/v1/rpc/reporte_productos")
-    return reporteProductos(enRango(legibles, cuerpo.p_desde, cuerpo.p_hasta));
+  if (ruta.startsWith("/storage/")) return rechazar("Modo demo: las fotos no se guardan. Quita la foto para continuar.");
 
-  if (metodo === "GET") {
-    const tablas: Record<string, object[]> = {
-      categoria: categorias,
-      producto: productos,
-      empleado: empleados,
-      insumo: insumos,
-      perfil: perfiles.filter((p) => !url.searchParams.has("id") || url.searchParams.get("id") === `eq.${p.id}`),
-      producto_insumo: recetas.map((r) => ({ ...r, insumo: insumos.find((i) => i.id === r.insumo_id) })),
-    };
-    return json(tablas[ruta.replace("/rest/v1/", "")] ?? []);
+  const enRango = () =>
+    ventas.filter((v) => admin && !v.cancelada && diaDe(v.fecha) >= cuerpo.p_desde && diaDe(v.fecha) <= cuerpo.p_hasta);
+  switch (ruta.replace("/rest/v1/rpc/", "")) {
+    case "cobrar_venta":
+      return cobrarVenta(cuerpo);
+    case "cancelar_venta":
+      return admin ? cancelarVenta(cuerpo.p_venta_id) : rechazar("Solo un administrador puede cancelar ventas");
+    case "ventas_del_dia":
+      return json(filtrar(ventasLegibles(admin).filter((v) => diaDe(v.fecha) === cuerpo.p_dia), url.searchParams));
+    case "registrar_entrada":
+      return registrarEntrada(cuerpo, admin);
+    case "ajustar_inventario":
+      return ajustarInventario(cuerpo, admin);
+    case "costos_insumos":
+      return json(admin ? insumos.map((i) => ({ insumo_id: i.id, costo_unitario: i.costo_unitario })) : []);
+    case "reporte_ventas_por_dia":
+      return reporteVentasPorDia(enRango());
+    case "reporte_productos":
+      return reporteProductos(enRango());
   }
+
+  const tabla = ruta.replace("/rest/v1/", "");
+  if (metodo === "GET") {
+    if (tabla !== "venta" && url.searchParams.get("select")?.includes("costo_unitario"))
+      return rechazar("permission denied for table insumo", "42501");
+    return json(filtrar(leer(tabla, admin), url.searchParams));
+  }
+  if (tabla in editables) return escribir(tabla, metodo, cuerpo, url.searchParams, admin);
   return rechazar("Modo demo: esta pantalla todavía no guarda cambios");
 }

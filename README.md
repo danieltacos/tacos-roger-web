@@ -27,10 +27,11 @@ base de datos de Supabase** (no se pierde nada de lo que ya hay).
 - **Inicio** (todos): accesos rápidos, stock bajo y últimas ventas de hoy. Admin además ve lo vendido hoy, ticket promedio, ganancia y lo más vendido.
 - **Ventas** (todos): catálogo con fotos, filtro por categoría y búsqueda, carrito que sobrevive a una recarga, precio especial por venta, empleado y método de pago.
 - **Historial** (todos): ventas de hoy y ticket imprimible de cada una. Admin además ve todas las fechas, el total del día y las canceladas, y puede cancelar.
-- **Insumos** (todos): stock con alertas, registrar compra (y actualizar el costo), historial de movimientos. Admin además agrega/edita/desactiva.
+- **Insumos** (todos): buscador, los bajos primero, qué productos usan cada insumo y registrar compras con nota. Admin además ve y cambia costos, ajusta el inventario con motivo, ve los movimientos y agrega/edita/desactiva.
 - **Reportes** (admin): hoy / 7 días / 30 días / mes / fechas a elegir; vendido, ganancia, número de ventas, ticket promedio; gráfica; por día y productos más vendidos.
 - **Detalle del día** (admin): cada venta con su hora, empleado, productos y método de pago; total por método; cancelar venta.
 - **Recetas** (admin): insumos por producto, con costo y margen.
+- **Productos** (admin): agrupados por categoría, con su receta en el mismo formulario.
 - **Productos, Categorías, Empleados** (admin): alta, edición, activar/desactivar y borrado seguro.
 - **Usuarios** (admin): cambiar roles.
 
@@ -42,7 +43,8 @@ supabase/
   02_seguridad.sql    ← login obligatorio y permisos por rol
   03_unificar_apps.sql   ← cobro con cambio, servicio y nota (correr ANTES de publicar la web que lo usa)
   04_permisos_cajero.sql ← el cajero solo lee las ventas de hoy no canceladas
-  03_revertir.sql  04_revertir.sql  ← para deshacer cada una
+  05_costos_y_reportes.sql ← solo admin ve costos, movimientos y reportes (correr DESPUÉS de publicar la web nueva)
+  03_revertir.sql  04_revertir.sql  05_revertir.sql ← para deshacer cada una
 src/
   app/
     login/            ← inicio de sesión
@@ -80,7 +82,7 @@ npm run demo                 # muestra la dirección para abrirla en el celular
 ```
 
 Usa datos inventados que viven en memoria y nunca se conecta a Supabase, así que no necesita
-`.env.local`. Sirve para probar Inicio, Ventas, Historial, Reportes y tickets desde un celular en la misma red Wi-Fi.
+`.env.local`. Sirve para probar todas las pantallas, menos guardar en Usuarios y subir fotos, desde un celular en la misma red Wi-Fi.
 Entra con cualquier correo y contraseña (`cajero@demo.mx` entra como cajero). Para probar una falla de
 conexión al cobrar, escribe `sin internet` en la nota del pedido. El demo solo existe en desarrollo: `npm run build` lo elimina.
 
